@@ -66,7 +66,7 @@ progress { width: min(22vw, 130px); height: 5px; accent-color: var(--accent); }
 .puzzle-screen { display: grid; align-content: center; justify-items: center; gap: 21px; padding-top: 66px; }
 .puzzle-heading { text-align: center; }
 .puzzle-layout { display: grid; grid-template-columns: auto minmax(210px, 300px); gap: clamp(15px, 4vw, 50px); align-items: center; }
-#crossword { display: grid; grid-template-columns: repeat(10, var(--square)); grid-template-rows: repeat(9, var(--square)); gap: 2px; --square: clamp(22px, 5vw, 35px); }
+#crossword { display: grid; grid-template-columns: repeat(7, var(--square)); grid-template-rows: repeat(10, var(--square)); gap: 2px; --square: clamp(22px, 5vw, 35px); }
 .cell { display: grid; place-items: center; position: relative; border: 1px solid #676767; border-radius: 3px; background: #181818; color: #f0f0f0; font-weight: 700; }
 .cell.selected { border-color: #fff; background: #393939; }
 .cell small { position: absolute; top: 1px; left: 2px; font-size: .53rem; color: #eee; }
@@ -106,3 +106,6 @@ figure img { display: block; width: 100%; max-height: 59dvh; object-fit: cover; 
 
 #play .hud { text-shadow: 0 1px 7px #000; }
 .gallery-controls button, .corner { font-size: .82rem; }
+
+.confetti { position: fixed; inset: 0; z-index: 10; pointer-events: none; overflow: hidden; }
+.confetti i { position: absolute; width: 6px; height: 10px; }

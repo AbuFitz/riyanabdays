@@ -7,10 +7,10 @@ const stage = byId('stage');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const messages = [
   'Happy 20th birthday, Riyana.',
-  'I keep coming back to that day by the sea.',
-  'That smile gets me every time.',
-  'I love the little moments with you.',
-  'Here’s to more days like these.',
+  'That day by the sea.',
+  'The random days out.',
+  'The pictures we actually kept.',
+  'December 11.',
 ];
 const runnerCanvas = byId('runner-canvas');
 let runner;
@@ -93,7 +93,7 @@ function showResult(mode) {
     unavailable: ['3D unavailable', 'This browser couldn’t start the 3D renderer.', 'Back to menu'],
     pause: ['Taking a breather?', 'Your place is saved while the game is paused.', 'Keep going →'],
     retry: ['One more run?', 'You used all three lives. Start again from the first sector.', 'Try again →'],
-    win: ['You made it, Riyana.', 'All three sectors cleared. There’s a little note waiting for you.', 'Read your note ♡'],
+    win: ['You made it, Riyana.', 'All three sectors cleared. There’s a little note waiting for you.', 'Read the note'],
   };
   const [title, body, action] = copy[mode];
   byId('result-title').textContent = title;

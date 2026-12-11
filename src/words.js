@@ -1,9 +1,28 @@
 const entries = [
-  { answer: 'RIYANA', row: 6, column: 1, direction: 'Across', clue: 'Who this whole birthday is for' },
-  { answer: 'SMILE', row: 4, column: 2, direction: 'Down', clue: 'The look I’m always trying to catch in photos' },
-  { answer: 'BIRTHDAY', row: 0, column: 4, direction: 'Down', clue: 'What we celebrate on December 11' },
-  { answer: 'COAST', row: 4, column: 6, direction: 'Down', clue: 'Where we sat together looking out at the sea' },
-  { answer: 'TWENTY', row: 3, column: 4, direction: 'Across', clue: 'Your new age, spelled out' },
+  {
+    number: 1, answer: 'BLUE', row: 0, column: 1, direction: 'Down',
+    clue: 'What’s your favourite colour?', hint: 'Think of the sky on a clear day.',
+    aliases: ['light blue', 'dark blue', 'baby blue', 'navy blue'],
+  },
+  {
+    number: 3, answer: 'SEALIFE', row: 3, column: 0, direction: 'Across',
+    clue: 'Where was our first proper date?', hint: 'The aquarium on the South Bank in central London.',
+    aliases: ['sea life london', 'london sea life', 'sea life london aquarium', 'london sea life aquarium', 'london aquarium', 'sea life aquarium', 'the aquarium', 'aquarium'],
+  },
+  {
+    number: 1, answer: 'BABA', row: 0, column: 1, direction: 'Across',
+    clue: 'What’s our nickname?', hint: 'Starts with B. Four letters.',
+  },
+  {
+    number: 4, answer: 'ABUBAKR', row: 3, column: 2, direction: 'Down',
+    clue: 'Who said “I love you” first?', hint: 'Who made this?',
+    aliases: ['abukar', 'abu bakar', 'abubakar', 'abubaker', 'abu', 'you', 'me', 'him', 'baba', 'i did', 'you did', 'he did', 'my boyfriend', 'abukar sharif'],
+  },
+  {
+    number: 2, answer: 'WINGSTOP', alternate: 'BIMS', row: 2, column: 4, direction: 'Down',
+    clue: 'What’s one of our favourite food spots?', hint: 'Wings or burgers. I’ll take either.',
+    aliases: ['wing stop uk', 'bims burgers', 'bim'],
+  },
 ];
 
 const byId = id => document.getElementById(id);
@@ -20,9 +39,24 @@ const coordinates = (entry, index) => [
   entry.column + (entry.direction === 'Across' ? index : 0),
 ];
 
-entries.forEach((entry, number) => {
-  entry.answer.split('').forEach((_, index) => {
-    const [row, column] = coordinates(entry, index);
+function normalize(value) {
+  return value.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]/g, '');
+}
+
+function checkAnswer(entry, value) {
+  const exact = normalize(value);
+  if (entry.alternate && [entry.alternate, 'bims burgers', 'bim'].some(answer => normalize(answer) === exact)) {
+    return entry.alternate;
+  }
+  if ([entry.answer, ...(entry.aliases ?? [])].some(answer => normalize(answer) === exact)) return entry.answer;
+  if (entry.answer === 'ABUBAKR' && /\b(abu\s*(?:bak[ae]?r|kar)|baba|you|me|him)\b/i.test(value)) return entry.answer;
+  if (entry.answer === 'SEALIFE' && /\bsea\s*life\b/i.test(value)) return entry.answer;
+  return null;
+}
+
+entries.forEach((entry, index) => {
+  entry.answer.split('').forEach((_, i) => {
+    const [row, column] = coordinates(entry, i);
     const key = `${row},${column}`;
     if (!cells.has(key)) {
       const cell = document.createElement('div');
@@ -32,12 +66,12 @@ entries.forEach((entry, number) => {
       grid.append(cell);
       cells.set(key, cell);
     }
-    if (!index) cells.get(key).firstChild.textContent = number + 1;
+    if (!i) cells.get(key).firstChild.textContent = entry.number;
   });
   const button = document.createElement('button');
   button.className = 'clue-button';
-  button.textContent = `${number + 1} ${entry.direction}`;
-  button.addEventListener('click', () => select(number, true));
+  button.textContent = `${entry.number} ${entry.direction}`;
+  button.addEventListener('click', () => select(index, true));
   buttons.append(button);
 });
 
@@ -47,36 +81,62 @@ function select(index, focus = false) {
   for (const cell of cells.values()) cell.classList.remove('selected');
   entry.answer.split('').forEach((_, i) => cells.get(coordinates(entry, i).join(',')).classList.add('selected'));
   for (const [i, button] of [...buttons.children].entries()) button.setAttribute('aria-pressed', String(i === index));
-  byId('clue').textContent = `${entry.clue} (${entry.answer.length})`;
-  input.value = solved.has(index) ? entry.answer : '';
-  input.maxLength = entry.answer.length;
+  byId('clue').textContent = entry.clue;
+  input.value = entry.solved ?? '';
+  input.readOnly = Boolean(entry.solved);
+  byId('guess-form').querySelector('button').disabled = Boolean(entry.solved);
   if (focus) input.focus();
+}
+
+function confetti() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const colors = ['#c4ddff', '#85aef2', '#e9e9e9', '#e6b7ca', '#f1d6a0'];
+  const burst = document.createElement('div');
+  burst.className = 'confetti';
+  burst.setAttribute('aria-hidden', 'true');
+  for (let i = 0; i < 44; i++) {
+    const piece = document.createElement('i');
+    const drift = Math.random() * 260 - 130;
+    piece.style.left = `${3 + Math.random() * 94}%`;
+    piece.style.background = colors[i % colors.length];
+    burst.append(piece);
+    piece.animate([
+      { transform: 'translate3d(0,-20px,0) rotate(0deg)', opacity: 1 },
+      { transform: `translate3d(${drift}px,108dvh,0) rotate(${drift * 6}deg)`, opacity: .85 },
+    ], { duration: 1150 + Math.random() * 1100, delay: Math.random() * 350, easing: 'cubic-bezier(.25,.35,.53,1)', fill: 'both' });
+  }
+  document.body.append(burst);
+  setTimeout(() => burst.remove(), 2750);
 }
 
 byId('guess-form').addEventListener('submit', event => {
   event.preventDefault();
   const entry = entries[current];
-  if (input.value.trim().toUpperCase() !== entry.answer) {
-    status.textContent = 'Try again. There’s a hint if you need one.';
+  if (entry.solved) return;
+  const answer = checkAnswer(entry, input.value);
+  if (!answer) {
+    status.textContent = 'Try again, or use the hint.';
     return;
   }
-  entry.answer.split('').forEach((letter, i) => {
-    cells.get(coordinates(entry, i).join(',')).lastChild.textContent = letter;
+  entry.solved = answer;
+  entry.answer.split('').forEach((_, i) => {
+    const cell = cells.get(coordinates(entry, i).join(','));
+    cell.lastChild.textContent = answer[i] ?? '';
+    cell.hidden = i >= answer.length;
   });
   solved.add(current);
   buttons.children[current].classList.add('solved');
-  status.textContent = solved.size === entries.length ? 'You solved all five ♡' : `${solved.size} of ${entries.length} solved.`;
+  status.textContent = `${solved.size}/${entries.length} correct.`;
   if (solved.size === entries.length) {
+    select(current);
     byId('puzzle-done').hidden = false;
     byId('puzzle-done').focus();
+    confetti();
   } else {
     select(entries.findIndex((_, i) => !solved.has(i)));
     input.focus();
   }
 });
 
-byId('hint-button').onclick = () => {
-  const entry = entries[current];
-  status.textContent = `It starts with ${entry.answer[0]}.`;
-};
+byId('hint-button').onclick = () => { status.textContent = entries[current].hint; };
 select(0);
