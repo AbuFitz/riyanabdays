@@ -123,6 +123,10 @@ export function makeCharacter(character) {
   const headSize = isAbubakr ? [.194, .235, .193] : [.192, .244, .151];
   part(head, sphere, skin, [0, .015, -.072], headSize);
   if (isAbubakr) {
+    part(body, sphere, trousers, [0, 1.02, .075], [.356, .243, .309]);
+    for (const side of [-1, 1]) {
+      part(body, sphere, trousers, [side * .136, .946, .177], [.203, .181, .235]);
+    }
     part(head, sphere, hair, [0, .142, -.003], [.198, .143, .188]);
     part(torso, sphere, skin, [0, .765, 0], [.113, .145, .108]);
     part(torso, sphere, ink, [0, .685, .03], [.228, .138, .151]);
