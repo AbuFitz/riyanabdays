@@ -45,7 +45,7 @@ function face(side) {
 
 function mountPhoto(group, side, url, renderer) {
   const frame = new THREE.Group();
-  frame.rotation.z = side === 1 ? Math.PI / 2 : -Math.PI / 2;
+  frame.rotation.z = side === 1 ? -Math.PI / 2 : Math.PI / 2;
   frame.position.z = .055;
   group.add(frame);
   add(frame, photoFrame, dark);
