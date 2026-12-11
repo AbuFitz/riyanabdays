@@ -241,6 +241,7 @@ function showResult(mode) {
     }));
   }
   byId('replay').hidden = mode !== 'win';
+  byId('gift-clue').hidden = mode !== 'win';
   open('result');
 }
 
@@ -313,7 +314,7 @@ function update(dt) {
   const row = Math.floor(position / panelDepth);
   if (row >= courseRows) {
     showResult('win');
-    celebrate('Midnight Run complete');
+    celebrate('Midnight Run complete', { gift: true });
     return;
   }
   const nextSector = Math.floor(row / sectorLength);
@@ -398,6 +399,7 @@ previewSlot.addEventListener('keydown', event => {
 
 byId('start').onclick = requestStart;
 byId('replay').onclick = requestStart;
+byId('gift-clue').onclick = () => celebrate('Midnight Run complete', { gift: true, skipIntro: true });
 byId('pause').onclick = () => showResult('pause');
 byId('sound').onclick = event => {
   const enabled = toggleSound();

@@ -7,13 +7,35 @@ const button = document.getElementById('win-continue');
 const kicker = document.getElementById('win-kicker');
 const title = document.getElementById('win-title');
 const line = document.getElementById('win-line');
+const giftClues = [
+  'I had to get one detail exactly right.',
+  'You might bring it along the next time we go out.',
+];
+const crosswordPrize = line.textContent;
+let giftStep = -1;
+let giftUnlocked = false;
 const timeouts = [];
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const colors = ['#ff518e', '#ffca3a', '#a78bfa', '#5eead4', '#60a5fa', '#ff754e', '#ffeee0'];
 let fire;
 let rainTimer;
 
-button.addEventListener('click', () => dialog.close());
+button.addEventListener('click', () => {
+  if (!giftUnlocked || giftStep === giftClues.length) {
+    dialog.close();
+    return;
+  }
+  giftStep += 1;
+  const last = giftStep === giftClues.length;
+  feedback(last ? 'win' : 'spark');
+  kicker.textContent = last ? 'Delivery' : `Clue ${giftStep + 1} / ${giftClues.length}`;
+  title.textContent = last ? 'In person.' : 'Your next gift';
+  line.textContent = last ? 'You’ll find out when I see you. That’s all you’re getting.' : giftClues[giftStep];
+  button.textContent = last ? 'Done' : giftStep === 0 ? 'Next clue' : 'One last thing';
+  if (!reducedMotion.matches) {
+    line.animate([{ opacity: .1, transform: 'translateY(5px)' }, { opacity: 1, transform: 'none' }], { duration: 320 });
+  }
+});
 dialog.addEventListener('close', () => {
   clearInterval(rainTimer);
   for (const timer of timeouts.splice(0)) clearTimeout(timer);
@@ -31,19 +53,24 @@ function revealPrize() {
   button.focus({ preventScroll: true });
 }
 
-export function celebrate(label) {
+export function celebrate(label, { gift = false, skipIntro = false } = {}) {
   if (dialog.open) return;
   unlockSound();
+  giftUnlocked = gift;
+  giftStep = -1;
+  dialog.classList.toggle('gift-win', gift);
+  line.textContent = gift ? 'A clue for your next gift just unlocked.' : crosswordPrize;
+  button.textContent = gift ? 'Open the clue →' : 'Continue';
   kicker.textContent = label;
   title.textContent = 'Ayy..';
   line.hidden = true;
   button.hidden = true;
   dialog.classList.remove('win-title-out', 'win-title-in', 'win-prize');
   dialog.showModal();
-  if (reducedMotion.matches) {
+  if (reducedMotion.matches || skipIntro) {
     title.textContent = 'YOU WIN…';
     revealPrize();
-    feedback('win');
+    if (!skipIntro) feedback('win');
     return;
   }
 

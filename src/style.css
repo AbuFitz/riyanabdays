@@ -176,3 +176,8 @@ figure img { display: block; width: 100%; max-height: 59dvh; object-fit: cover; 
 #run-awards li span { font-size:.65rem; color:#bbb; }
 
 #win-screen #win-line[hidden], #win-screen #win-continue[hidden] { display:block !important; visibility:hidden; pointer-events:none; margin-inline:auto; }
+#win-screen.gift-win { background:radial-gradient(ellipse at 50% 47%,#112c32 0%,#070d10 48%,#050505 76%); }
+#win-screen.gift-win #win-kicker { color:#a6e9dc; }
+#win-screen.gift-win #win-line { color:#cdf3e9; }
+#win-screen.gift-win #win-continue { background:#c2f7e9; }
+#gift-clue { color:#a6e9dc; }
