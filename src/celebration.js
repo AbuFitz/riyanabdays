@@ -1,9 +1,13 @@
 import confetti from 'canvas-confetti';
+import { feedback, unlockSound } from './feedback.js';
 
 const dialog = document.getElementById('win-screen');
 const canvas = document.getElementById('win-confetti');
 const button = document.getElementById('win-continue');
 const kicker = document.getElementById('win-kicker');
+const title = document.getElementById('win-title');
+const line = document.getElementById('win-line');
+const timeouts = [];
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const colors = ['#ff518e', '#ffca3a', '#a78bfa', '#5eead4', '#60a5fa', '#ff754e', '#ffeee0'];
 let fire;
@@ -12,15 +16,52 @@ let rainTimer;
 button.addEventListener('click', () => dialog.close());
 dialog.addEventListener('close', () => {
   clearInterval(rainTimer);
+  for (const timer of timeouts.splice(0)) clearTimeout(timer);
   fire?.reset();
 });
 
+function after(delay, callback) {
+  timeouts.push(setTimeout(callback, delay));
+}
+
+function revealPrize() {
+  line.hidden = false;
+  button.hidden = false;
+  dialog.classList.add('win-prize');
+  button.focus({ preventScroll: true });
+}
+
 export function celebrate(label) {
   if (dialog.open) return;
+  unlockSound();
   kicker.textContent = label;
+  title.textContent = 'Ayy..';
+  line.hidden = true;
+  button.hidden = true;
+  dialog.classList.remove('win-title-out', 'win-title-in', 'win-prize');
   dialog.showModal();
-  if (reducedMotion.matches) return;
+  if (reducedMotion.matches) {
+    title.textContent = 'YOU WIN…';
+    revealPrize();
+    feedback('win');
+    return;
+  }
 
+  for (const beat of [210, 400, 555, 685, 800, 895, 975, 1040]) {
+    after(beat, () => feedback('drum'));
+  }
+  after(790, () => dialog.classList.add('win-title-out'));
+  after(1120, () => {
+    title.textContent = 'YOU WIN…';
+    dialog.classList.remove('win-title-out');
+    dialog.classList.add('win-title-in');
+    feedback('win');
+    launchConfetti();
+  });
+  after(1840, revealPrize);
+}
+
+function launchConfetti() {
   fire ??= confetti.create(canvas, { resize: true, useWorker: true, disableForReducedMotion: true });
   const launch = (x, angle) => fire({
     particleCount: 56, angle, spread: 76, startVelocity: 45, origin: { x, y: .65 }, colors,

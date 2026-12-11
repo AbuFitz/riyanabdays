@@ -9,7 +9,8 @@ const sounds = {
   spark: { tones: [[740, 950, .11, .085], [980, 1400, .13, .065, .045]], pulse: 22 },
   crash: { tones: [[110, 28, .33, .23]], air: [.29, 570, .14], pulse: [60, 35, 75] },
   checkpoint: { tones: [[392, 490, .18, .14], [523, 660, .22, .12, .105]], pulse: [25, 45, 35] },
-  win: { tones: [[392, 440, .18, .11], [523, 587, .20, .11, .1], [784, 880, .33, .13, .2]], pulse: [35, 55, 35, 55, 85] },
+  drum: { tones: [[148, 91, .095, .15]], air: [.082, 1200, .075] },
+  win: { tones: [[196, 90, .16, .20], [523, 550, .24, .10, .04], [660, 690, .29, .10, .11], [784, 880, .44, .13, .19]], air: [.25, 2100, .16], pulse: [35, 55, 35, 55, 85] },
 };
 
 export function unlockSound() {
@@ -40,7 +41,7 @@ function envelope(source, output, at, duration, volume) {
 
 export function feedback(event) {
   const { tones = [], air, pulse } = sounds[event];
-  navigator.vibrate?.(pulse);
+  if (pulse) navigator.vibrate?.(pulse);
   if (!enabled || context?.state !== 'running') return;
   const now = context.currentTime;
   tones.forEach(([from, to, duration, volume, delay = 0]) => {

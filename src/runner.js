@@ -15,15 +15,20 @@ const grid = new THREE.LineBasicMaterial({ color: 0x3d434b, transparent: true, o
 const pitLine = new THREE.LineBasicMaterial({ color: 0xee8e67 });
 const laneGeometry = new THREE.PlaneGeometry(.025, depth * .86);
 const girderGeometry = new THREE.BoxGeometry(radius * 2 + .08, .17, .18);
-const crossbar = new THREE.BoxGeometry(radius * 2 - .26, .19, .18);
-const barrierMat = new THREE.MeshStandardMaterial({ color: 0x61352b, roughness: .55, metalness: .2 });
-const markerMat = new THREE.MeshBasicMaterial({ color: 0xffb48a });
-const marker = new THREE.BoxGeometry(.34, .14, .04);
-const photoFrame = new THREE.PlaneGeometry(2.66, 2.19);
+const crossbar = new THREE.BoxGeometry(radius * 2 - .24, .47, .26);
+const post = new THREE.BoxGeometry(.16, .28, .54);
+const edgeLip = new THREE.BoxGeometry(radius * 2 - .1, .13, .13);
+const barrierMat = new THREE.MeshStandardMaterial({ color: 0xc94513, emissive: 0x9a2c09, emissiveIntensity: .45, roughness: .63, metalness: .16 });
+const markerMat = new THREE.MeshBasicMaterial({ color: 0xffdc93 });
+const marker = new THREE.BoxGeometry(.38, .21, .035);
+const hazardLamp = new THREE.MeshBasicMaterial({ color: 0xff8c4b });
+const photoFrame = new THREE.PlaneGeometry(3.55, 4.52);
 const dark = new THREE.MeshBasicMaterial({ color: 0x0a0b0c, side: THREE.DoubleSide });
-const sparkGeometry = new THREE.OctahedronGeometry(.194);
+const sparkGeometry = new THREE.OctahedronGeometry(.32);
+const diamondRing = new THREE.TorusGeometry(.45, .024, 6, 32);
+const diamondAccent = new THREE.MeshBasicMaterial({ color: 0x8ff5ff });
 const sparkMat = new THREE.MeshStandardMaterial({
-  color: 0xffd790, emissive: 0xffb45d, emissiveIntensity: 1.2, roughness: .28, metalness: .26,
+  color: 0x65e1ff, emissive: 0x24a8ee, emissiveIntensity: 1.75, roughness: .28, metalness: .26,
 });
 
 function add(group, geometry, material, x = 0, y = 0, z = 0) {
@@ -51,7 +56,7 @@ function mountPhoto(group, side, url, renderer) {
   add(frame, photoFrame, dark);
   const texture = new THREE.TextureLoader().load(url, imageTexture => {
     const image = imageTexture.image;
-    const scale = Math.min(2.55 / image.width, 2.08 / image.height);
+    const scale = Math.min(3.39 / image.width, 4.36 / image.height);
     add(frame, new THREE.PlaneGeometry(image.width * scale, image.height * scale),
       new THREE.MeshBasicMaterial({ map: imageTexture, side: THREE.DoubleSide }), 0, 0, .008);
   });
@@ -95,11 +100,26 @@ export function createRunner(canvas, photos) {
           add(wall, band, glows[sector], 0, depth / 2 - .43, .10);
         }
       }
-      if (hurdle.includes(side)) {
-        add(wall, crossbar, barrierMat, 0, 0, .25);
-        for (const x of [-2.8, -1.4, 0, 1.4, 2.8]) add(wall, marker, markerMat, x, .02, .342);
+      if (empty) {
+        add(wall, edgeLip, hazardLamp, 0, -depth / 2 + .045, .02);
+        add(wall, edgeLip, hazardLamp, 0, depth / 2 - .045, .02);
       }
-      if (spark === side) pickup = add(wall, sparkGeometry, sparkMat, 0, .7, hurdle.includes(side) ? .89 : .57);
+      if (hurdle.includes(side)) {
+        add(wall, crossbar, barrierMat, 0, 0, .29);
+        for (const x of [-3.32, 3.32]) add(wall, post, markerMat, x, 0, .28);
+        for (const x of [-2.7, -1.8, -.9, 0, .9, 1.8, 2.7]) {
+          add(wall, marker, markerMat, x, .21, .28).rotation.y = -.53;
+          add(wall, marker, markerMat, x, -.21, .28).rotation.y = .53;
+        }
+      }
+      if (spark === side) {
+        pickup = new THREE.Group();
+        pickup.position.set(0, .7, hurdle.includes(side) ? .99 : .78);
+        add(pickup, sparkGeometry, sparkMat);
+        const ring = add(pickup, diamondRing, diamondAccent);
+        ring.rotation.x = Math.PI / 2;
+        wall.add(pickup);
+      }
       const photoStart = sector * sectorLength + 1;
       const photoIndex = [0, 3, 5][sector] + Number(side === 3);
       if (index === photoStart && (side === 1 || side === 3) && photos[photoIndex]) {
@@ -107,7 +127,7 @@ export function createRunner(canvas, photos) {
       }
     }
     world.add(row);
-    return { row, pickup };
+    return { row, pickup, pickupHeight: pickup?.position.z };
   });
 
   scene.add(new THREE.HemisphereLight(0xe0e9f7, 0x696270, 1.55));
@@ -202,14 +222,14 @@ export function createRunner(canvas, photos) {
     shadow.position.set(root.position.x, -radius + .036, 0);
 
     world.rotation.z = -angle;
-    rows.forEach(({ row, pickup }, index) => {
+    rows.forEach(({ row, pickup, pickupHeight }, index) => {
       row.position.z = distance + playerZ - (index + .5) * depth;
       row.visible = row.position.z < 8 && row.position.z > -57;
       if (!pickup || !row.visible) return;
       pickup.visible = !collected.has(index);
       if (!reduced) {
         pickup.rotation.set(elapsed * 2.9, 0, elapsed * 1.1);
-        pickup.position.z = .64 + Math.sin(elapsed * 4 + index) * .08;
+        pickup.position.z = pickupHeight + Math.sin(elapsed * 4 + index) * .09;
       }
     });
     camera.position.set(-.38 + drift * .7, -1.21 + jump * .25, camera.aspect < 1 ? 6.9 : 5.28);

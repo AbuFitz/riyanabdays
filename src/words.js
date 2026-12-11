@@ -154,7 +154,6 @@ byId('guess-form').addEventListener('submit', event => {
     select(current);
     status.textContent = '5/5 correct.';
     byId('hint-button').hidden = true;
-    navigator.vibrate?.([65, 45, 65, 45, 140]);
     byId('puzzle-done').hidden = false;
     byId('puzzle-done').focus();
     celebrate('Crossword complete');

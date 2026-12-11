@@ -11,11 +11,11 @@
 <body>
 <main>
   <canvas id="runner-canvas" aria-hidden="true" hidden></canvas>
-  <div id="stage" aria-hidden="true" hidden><div id="world"></div></div>
+  <div id="stage" aria-hidden="true" hidden><canvas id="gallery-canvas" hidden></canvas><img id="gallery-fallback" alt="" hidden></div>
   <section id="home" class="screen">
     <header class="home-intro">
       <p class="date">December 11</p>
-      <h1>happy 20th baba</h1>
+      <h1>Happy, 20th Baba</h1>
       
     </header>
     <div class="choices">
@@ -34,7 +34,8 @@
 
   <section id="gallery" class="overlay" hidden>
     <button class="corner quiet" data-open="home">← Menu</button>
-    <p id="gallery-message" class="center-message">Happy 20th birthday baba</p>
+    <p id="gallery-message" class="center-message" hidden>Happy, 20th Baba</p>
+    <p id="gallery-loading" class="center-message" role="status">Loading photos…</p>
     <div class="gallery-controls">
       <p class="portrait">Turn sideways for the full tunnel.</p>
       <button id="gallery-pause" class="quiet" aria-pressed="false">Pause</button>
@@ -47,7 +48,12 @@
     <div id="preview-slot" tabindex="0" role="group" aria-label="Character preview. Drag or use the left and right arrow keys to turn."><span aria-hidden="true">↔ Drag to turn</span></div>
     <div class="run-setup">
     <h2>Midnight Run</h2>
-    <p>Three sectors. Three lives. The longer you last, the faster it gets.</p>
+    <p>Reach the finish across three sectors. You have three lives.</p>
+    <ul class="run-legend">
+      <li><b aria-hidden="true">◆</b> Collect diamonds</li>
+      <li><b aria-hidden="true">▰</b> Jump orange barriers</li>
+      <li><b aria-hidden="true">▱</b> Jump gaps or turn</li>
+    </ul>
     <div class="cast" role="group" aria-label="Choose your runner">
       <button data-character="riyana" aria-pressed="true">Riyana</button>
       <button data-character="abubakr" aria-pressed="false">Abubakr</button>
@@ -64,7 +70,7 @@
       <span id="sector">Sector 1 / 3</span>
       <progress id="progress" value="0" max="1" aria-label="Course progress"></progress>
       <span id="lives" aria-live="polite"></span>
-      <span id="spark-count">0 <span aria-hidden="true">✦</span></span>
+      <span id="spark-count" aria-label="Diamonds collected">0 <span aria-hidden="true">◆</span></span>
       <button id="sound" class="quiet" aria-pressed="true">Sound on</button>
       <button id="pause" class="quiet">Pause</button>
     </div>
@@ -84,6 +90,7 @@
     <button class="corner quiet" data-open="home">← Menu</button>
     <h2 id="result-title"></h2>
     <p id="result-copy"></p>
+    <ul id="run-awards" aria-label="Run achievements" hidden></ul>
     <button id="result-action" class="primary"></button>
     <button id="replay" class="quiet" hidden>Play again</button>
   </section>
@@ -118,10 +125,10 @@
     <button class="corner quiet" data-open="home">← Menu</button>
     <article>
       <p class="date">December 11</p>
-      <h2>Happy 20th,<br><em>Riyana.</em></h2>
+      <h2>Happy, 20th Baba</h2>
       <p>Happy birtday Riyana, i know we have our ups and downs but through everything I have made it to see another birthday - you have grown a bunch and although at times you dont see your suttle but progressive growth its there and i see it, reflecting back on the snapchat memories in our chats (although most of them are deleted) I can see how far you have become - you have been a big part of my life and a big influence in my growth aswell and ngl i cant imagine how else my days would play out if i wasnt spending them with you.</p>
       <p>In Sha Allah may Allah allow you to see many more birthdays and many more blessing - may Allah protect your heart from any hurt, or any negativity</p>
-      <p class="signed">Abukar</p>
+      <p class="signed">Abubakr</p>
     </article>
     <figure><img id="note-photo" alt="Abukar and Riyana together by the sea"></figure>
   </section>
@@ -129,7 +136,7 @@
     <canvas id="win-confetti" aria-hidden="true"></canvas>
     <div class="win-copy">
       <p id="win-kicker"></p>
-      <h2 id="win-title">ayy… you win…</h2>
+      <h2 id="win-title" aria-live="polite">Ayy..</h2>
       <p id="win-line">a lifetime of Abubakr and his annoying ass</p>
       <button id="win-continue" class="primary" autofocus>Continue</button>
     </div>

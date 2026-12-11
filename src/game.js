@@ -1,5 +1,4 @@
 import { GameLoop } from 'kontra';
-import { loadImages, renderTunnel } from './tunnel.js';
 import { course, courseRows, maxSparks, panelDepth, runnerDepth, runSpeed, sectorLength, sectorNames, wallIndex } from './course.js';
 import { feedback, toggleSound, unlockSound } from './feedback.js';
 import './words.js';
@@ -7,6 +6,8 @@ import { celebrate } from './celebration.js';
 
 const byId = id => document.getElementById(id);
 const stage = byId('stage');
+const galleryCanvas = byId('gallery-canvas');
+const galleryImage = byId('gallery-fallback');
 const runnerCanvas = byId('runner-canvas');
 const previewSlot = byId('preview-slot');
 const rotatePrompt = byId('rotate-prompt');
@@ -14,7 +15,7 @@ const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const touch = matchMedia('(pointer: coarse)');
 const portrait = matchMedia('(orientation: portrait)');
 const messages = [
-  ['Happy 20th birthday baba', 4.5],
+  ['Happy, 20th Baba', 4.5],
   ['the moments we shared', 3.4],
   ['the growth we had', 3.4],
   ['the upset and cheerful days', 4],
@@ -51,22 +52,16 @@ let elapsed = 0;
 let countdown = 0;
 let hoverX = 0;
 let hoverY = 0;
-let scale = 1;
-let galleryPerspective = 840;
+let galleryRenderer;
+let galleryUrls = [];
+let galleryMode = 'idle';
+let galleryPromise;
 let galleryIndex = -1;
 let notice = 0;
 let gesture;
 let requestedRunner = false;
 let previewYaw;
 let previewDrag;
-
-function resize() {
-  const { width, height } = document.querySelector('main').getBoundingClientRect();
-  const fit = width < height ? Math.max(width / 620, height / 960) : Math.max(width / 1200, height / 700);
-  scale = Math.max(.33, fit * 1.07);
-  galleryPerspective = Math.max(840, Math.min(1580, width * 1.2));
-  stage.style.perspective = `${galleryPerspective}px`;
-}
 
 function open(id) {
   view = id;
@@ -80,7 +75,10 @@ function open(id) {
     previewDrag = undefined;
   }
   runnerCanvas.hidden = id !== 'play' && id !== 'ready';
-  if (id === 'gallery') updateGalleryButton();
+  if (id === 'gallery') {
+    updateGalleryButton();
+    prepareGallery();
+  }
   const section = byId(id);
   section.scrollTop = 0;
   if (id === 'play') section.focus({ preventScroll: true });
@@ -110,11 +108,51 @@ function restartSector() {
 }
 
 const photosReady = fetch('memories.json').then(response => response.json()).then(photos => {
-  loadImages(photos);
   byId('note-photo').src = photos[1];
   document.querySelector('.memories').style.setProperty('--cover', `url(${photos[0]})`);
   return photos;
 }).catch(() => []);
+
+function galleryReady(mode) {
+  galleryMode = mode;
+  galleryCanvas.hidden = mode !== '3d';
+  galleryImage.hidden = mode !== 'static';
+  const available = mode === '3d' || mode === 'static';
+  byId('gallery-loading').hidden = available;
+  byId('gallery-message').hidden = !available;
+  byId('gallery-pause').hidden = !available;
+  byId('gallery').classList.toggle('gallery-static', mode === 'static');
+  if (mode === 'static') galleryImage.src = galleryUrls[Math.max(0, galleryIndex) % galleryUrls.length];
+  if (mode === 'empty') byId('gallery-loading').textContent = 'Photos didn’t load. Go back and try again.';
+}
+
+function prepareGallery() {
+  if (galleryPromise) return;
+  galleryReady('loading');
+  byId('gallery-loading').textContent = 'Loading photos…';
+  galleryPromise = photosReady.then(async cached => {
+    const urls = cached.length ? cached : await fetch('memories.json').then(response => response.json());
+    galleryUrls = urls;
+    if (!urls.length) {
+      galleryReady('empty');
+      galleryPromise = undefined;
+      return;
+    }
+    try {
+      const { createGallery, preloadGallery } = await import('./tunnel.js');
+      const images = await preloadGallery(urls);
+      if (!images.length) throw new Error('Gallery photos unavailable');
+      galleryUrls = images.map(image => image.src);
+      galleryRenderer = createGallery(galleryCanvas, images);
+      galleryReady('3d');
+    } catch {
+      galleryReady('static');
+    }
+  }).catch(() => {
+    galleryReady('empty');
+    galleryPromise = undefined;
+  });
+}
 
 function prepareRunner() {
   runnerPromise ??= Promise.all([import('./runner.js'), photosReady]).then(([{ createRunner }, photos]) => {
@@ -160,7 +198,9 @@ function updateHud() {
   byId('sector').textContent = `${checkpoint + 1}/3 · ${sectorNames[checkpoint]}`;
   byId('progress').value = Math.min(1, (travel + runnerDepth) / (courseRows * panelDepth));
   byId('lives').textContent = `${lives} ${lives === 1 ? 'life' : 'lives'}`;
-  byId('spark-count').firstChild.textContent = `${collected.size} `;
+  const diamonds = byId('spark-count');
+  diamonds.firstChild.textContent = `${collected.size} `;
+  diamonds.setAttribute('aria-label', `${collected.size} of ${maxSparks} diamonds`);
 }
 
 function say(text, duration = 1.25) {
@@ -170,7 +210,7 @@ function say(text, duration = 1.25) {
 
 function showResult(mode) {
   resultMode = mode;
-  const score = `${collected.size}/${maxSparks} sparks`;
+  const score = `${collected.size}/${maxSparks} diamonds`;
   const copy = {
     unavailable: ['3D unavailable', 'This browser couldn’t start the 3D renderer.', 'Back to menu'],
     pause: ['Paused', 'Keep going when you’re ready.', 'Resume'],
@@ -181,6 +221,25 @@ function showResult(mode) {
   byId('result-title').textContent = title;
   byId('result-copy').textContent = body;
   byId('result-action').textContent = action;
+  const awards = byId('run-awards');
+  awards.hidden = mode !== 'win' && mode !== 'retry';
+  if (!awards.hidden) {
+    const goals = [
+      ['Finish Line', 'Clear all 3 sectors', mode === 'win'],
+      ['Diamond Hunter', 'Collect 8 diamonds', collected.size >= 8],
+      ['Clean Run', 'Finish with all 3 lives', mode === 'win' && lives === 3],
+    ];
+    awards.replaceChildren(...goals.map(([name, requirement, earned]) => {
+      const item = document.createElement('li');
+      const title = document.createElement('strong');
+      const detail = document.createElement('span');
+      item.classList.toggle('earned', earned);
+      title.textContent = `${earned ? '✓ ' : ''}${name}`;
+      detail.textContent = requirement;
+      item.append(title, detail);
+      return item;
+    }));
+  }
   byId('replay').hidden = mode !== 'win';
   open('result');
 }
@@ -208,7 +267,7 @@ function updateGalleryButton() {
 }
 
 function update(dt) {
-  if (view === 'gallery') {
+  if (view === 'gallery' && (galleryMode === '3d' || galleryMode === 'static')) {
     if (!galleryPaused) {
       galleryTravel += dt * 135;
       galleryTime = (galleryTime + dt) % messageCycle;
@@ -222,6 +281,7 @@ function update(dt) {
       galleryIndex = index;
       const caption = byId('gallery-message');
       caption.textContent = messages[index][0];
+      if (galleryMode === 'static') galleryImage.src = galleryUrls[index % galleryUrls.length];
       if (!reducedMotion.matches) caption.animate([{ opacity: .15 }, { opacity: 1 }], { duration: 380, easing: 'ease-out' });
     }
   }
@@ -252,7 +312,6 @@ function update(dt) {
   const position = travel + runnerDepth;
   const row = Math.floor(position / panelDepth);
   if (row >= courseRows) {
-    feedback('win');
     showResult('win');
     celebrate('Midnight Run complete');
     return;
@@ -275,6 +334,7 @@ function update(dt) {
   } else if (tile.spark === side && Math.abs(offset - panelDepth / 2 + 70) < 118 && !collected.has(row)) {
     collected.add(row);
     feedback('spark');
+    if (collected.size === 8) say('Diamond Hunter unlocked', 1.5);
   } else if (wasJumping && !jumpTime) {
     feedback('land');
   }
@@ -286,12 +346,16 @@ function update(dt) {
 }
 
 function render() {
-  if (view === 'gallery') {
-    renderTunnel({
-      travel: galleryTravel, scale, perspective: galleryPerspective,
-      swayX: reducedMotion.matches ? 0 : hoverX,
-      swayY: reducedMotion.matches ? 0 : hoverY,
-    });
+  if (view === 'gallery' && galleryMode === '3d') {
+    try {
+      galleryRenderer.render({
+        travel: galleryTravel,
+        swayX: reducedMotion.matches ? 0 : hoverX,
+        swayY: reducedMotion.matches ? 0 : hoverY,
+      });
+    } catch {
+      galleryReady('static');
+    }
   } else if (view === 'ready' && runner) {
     runner.preview(performance.now() / 1000, reducedMotion.matches, previewYaw);
   } else if (view === 'play') {
@@ -425,7 +489,9 @@ document.addEventListener('visibilitychange', () => {
     showResult('pause');
   }
 });
-window.addEventListener('resize', resize);
-resize();
+galleryCanvas.addEventListener('webglcontextlost', event => {
+  event.preventDefault();
+  if (galleryMode === '3d') galleryReady('static');
+});
 open('home');
 GameLoop({ update, render, context: null, clearCanvas: false }).start();
