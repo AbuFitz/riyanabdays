@@ -1,7 +1,4 @@
-export const panelDepth = 390;
-export const sectorLength = 10;
-export const courseRows = sectorLength * 3;
-export const runnerDepth = 365;
+import { panelDepth } from './course.js';
 
 const offsets = [-145, 116, -95, 140, -110, 85];
 const faces = [
@@ -10,15 +7,6 @@ const faces = [
   { x: 0, y: -350, angle: 'rotateX(-90deg)', horizontal: true },
   { x: -600, y: 0, angle: 'rotateY(90deg)', horizontal: false },
 ];
-
-export function gapWalls(row) {
-  const sector = Math.floor(row / sectorLength);
-  const section = row % sectorLength;
-  if (![3, 5, 7, 9].includes(section) || row >= courseRows) return [];
-  const wall = (sector + Math.floor((section - 3) / 2)) % 4;
-  if (sector === 0 || section === 3) return [wall];
-  return [wall, (wall + (sector === 1 ? 1 : 2)) % 4];
-}
 
 const world = document.getElementById('world');
 const depthRows = 15;
@@ -47,22 +35,19 @@ export function loadImages(urls) {
   for (const row of rows) row.key = '';
 }
 
-export function renderTunnel({ travel, angle, scale, swayX, swayY, playing }) {
+export function renderTunnel({ travel, angle, scale, swayX, swayY }) {
   world.style.transform = `rotateX(${swayY}deg) rotateY(${swayX}deg) rotateZ(${angle}rad) scale3d(${scale},${scale},${scale})`;
   const first = Math.max(0, Math.floor((travel - 760) / panelDepth));
   rows.forEach(({ element, panels, key }, slot) => {
     const row = first + slot;
     const z = travel - (row + .5) * panelDepth;
     element.style.transform = `translateZ(${z}px)`;
-    element.hidden = z * scale > 850 || (playing && row >= courseRows);
-    const nextKey = `${row}:${playing}`;
+    element.hidden = z * scale > 850;
+    const nextKey = row;
     if (key === nextKey) return;
     rows[slot].key = nextKey;
-    const gaps = playing ? gapWalls(row) : [];
     panels.forEach(({ tile, image, face, base }, wall) => {
-      tile.classList.toggle('gap', gaps.includes(wall));
-      tile.classList.toggle('finish-tile', playing && row === courseRows - 1);
-      image.hidden = gaps.includes(wall) || !photos.length;
+      image.hidden = !photos.length;
       if (image.hidden) return;
       image.src = photos[(row * 3 + wall * 2) % photos.length];
       const offset = offsets[(row + wall) % offsets.length];

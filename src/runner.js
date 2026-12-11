@@ -1,154 +1,220 @@
 import * as THREE from 'three';
 import { makeCharacter } from './character.js';
-import { courseRows, gapWalls, panelDepth, runnerDepth } from './tunnel.js';
+import { course, courseRows, panelDepth, runnerDepth, sectorLength, wallIndex } from './course.js';
 
-const wallRadius = 3.65;
-const tileDepth = panelDepth / 100;
+const radius = 3.65;
+const depth = panelDepth / 100;
 const playerZ = runnerDepth / 100;
-const surface = new THREE.PlaneGeometry(wallRadius * 2, tileDepth);
-const frameGeometry = new THREE.EdgesGeometry(surface);
-const wallMaterial = new THREE.MeshStandardMaterial({ color: 0x141518, roughness: .76, side: THREE.DoubleSide });
-const floorMaterial = new THREE.MeshStandardMaterial({ color: 0x1e2023, roughness: .73, side: THREE.DoubleSide });
-const finishMaterial = new THREE.MeshStandardMaterial({ color: 0x322331, emissive: 0x483244, emissiveIntensity: .37, side: THREE.DoubleSide });
-const edgeMaterial = new THREE.LineBasicMaterial({ color: 0x43464c });
-const gapMaterial = new THREE.LineBasicMaterial({ color: 0xe6a785 });
-const stripGeometry = new THREE.PlaneGeometry(.037, tileDepth - .035);
-const stripMaterial = new THREE.MeshBasicMaterial({ color: 0xaaaaaf, side: THREE.DoubleSide });
-const notchGeometry = new THREE.PlaneGeometry(wallRadius * 2 - .13, .13);
-const darkSurface = new THREE.MeshBasicMaterial({ color: 0x050506, side: THREE.DoubleSide });
-const photoGeometry = new THREE.PlaneGeometry(2.1, 1.53);
+const colors = [0xc0d8ef, 0x98cdbf, 0xefaa80];
+const surfaces = [0x171c22, 0x14201f, 0x231a18].map(color => new THREE.MeshStandardMaterial({
+  color, roughness: .84, metalness: .18, side: THREE.DoubleSide,
+}));
+const tileGeometry = new THREE.PlaneGeometry(radius * 2, depth);
+const borderGeometry = new THREE.EdgesGeometry(tileGeometry);
+const grid = new THREE.LineBasicMaterial({ color: 0x3d434b, transparent: true, opacity: .48 });
+const pitLine = new THREE.LineBasicMaterial({ color: 0xee8e67 });
+const laneGeometry = new THREE.PlaneGeometry(.025, depth * .86);
+const girderGeometry = new THREE.BoxGeometry(radius * 2 + .08, .17, .18);
+const crossbar = new THREE.BoxGeometry(radius * 2 - .26, .19, .18);
+const barrierMat = new THREE.MeshStandardMaterial({ color: 0x61352b, roughness: .55, metalness: .2 });
+const markerMat = new THREE.MeshBasicMaterial({ color: 0xffb48a });
+const marker = new THREE.BoxGeometry(.34, .14, .04);
+const photoFrame = new THREE.PlaneGeometry(2.66, 2.19);
+const dark = new THREE.MeshBasicMaterial({ color: 0x0a0b0c, side: THREE.DoubleSide });
+const sparkGeometry = new THREE.OctahedronGeometry(.194);
+const sparkMat = new THREE.MeshStandardMaterial({
+  color: 0xffd790, emissive: 0xffb45d, emissiveIntensity: 1.2, roughness: .28, metalness: .26,
+});
 
-function buildWall(side) {
+function add(group, geometry, material, x = 0, y = 0, z = 0) {
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.position.set(x, y, z);
+  group.add(mesh);
+  return mesh;
+}
+
+function face(side) {
   const group = new THREE.Group();
-  const corners = [[0, -wallRadius], [wallRadius, 0], [0, wallRadius], [-wallRadius, 0]];
+  const corners = [[0, -radius], [radius, 0], [0, radius], [-radius, 0]];
   group.position.set(...corners[side], 0);
-  group.rotation.z = side * Math.PI / 2;
   group.rotation.order = 'ZXY';
+  group.rotation.z = side * Math.PI / 2;
   group.rotation.x = -Math.PI / 2;
-  const floor = new THREE.Mesh(surface, side === 0 ? floorMaterial : wallMaterial);
-  const edges = new THREE.LineSegments(frameGeometry, edgeMaterial);
-  edges.position.z = .005;
-  const accents = [-3.49, 3.49].map(x => {
-    const strip = new THREE.Mesh(stripGeometry, stripMaterial);
-    strip.position.set(x, 0, .012);
-    return strip;
+  return group;
+}
+
+function mountPhoto(group, side, url, renderer) {
+  const frame = new THREE.Group();
+  frame.rotation.z = side === 1 ? Math.PI / 2 : -Math.PI / 2;
+  frame.position.z = .055;
+  group.add(frame);
+  add(frame, photoFrame, dark);
+  const texture = new THREE.TextureLoader().load(url, imageTexture => {
+    const image = imageTexture.image;
+    const scale = Math.min(2.55 / image.width, 2.08 / image.height);
+    add(frame, new THREE.PlaneGeometry(image.width * scale, image.height * scale),
+      new THREE.MeshBasicMaterial({ map: imageTexture, side: THREE.DoubleSide }), 0, 0, .008);
   });
-  const seam = new THREE.Mesh(notchGeometry, darkSurface);
-  seam.position.set(0, -tileDepth / 2 + .15, .018);
-  const photo = new THREE.Mesh(photoGeometry);
-  photo.position.set(0, 0, .022);
-  photo.rotation.z = side === 1 ? Math.PI / 2 : -Math.PI / 2;
-  photo.visible = false;
-  const lip = new THREE.Mesh(notchGeometry, new THREE.MeshBasicMaterial({ color: 0xe1a786, side: THREE.DoubleSide }));
-  lip.position.set(0, -tileDepth / 2 + .08, .012);
-  lip.visible = false;
-  group.add(floor, edges, ...accents, seam, photo, lip);
-  return { group, floor, edges, accents, seam, photo, lip };
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 }
 
 export function createRunner(canvas, photos) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
-  renderer.setClearColor(0x030304);
+  renderer.setClearColor(0x050609);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.45;
+  renderer.toneMappingExposure = 1.32;
   const scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(0x030304, .038);
-  const camera = new THREE.PerspectiveCamera(60, 1, .09, 95);
+  scene.fog = new THREE.FogExp2(0x050609, .035);
+  const camera = new THREE.PerspectiveCamera(62, 1, .09, 100);
   const world = new THREE.Group();
   scene.add(world);
-
-  const textures = photos.map(url => {
-    const texture = new THREE.TextureLoader().load(url);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-    return new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide, color: 0xb2b2b2 });
-  });
-  const rows = Array.from({ length: courseRows }, (_, index) => {
+  const glows = colors.map(color => new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }));
+  const band = new THREE.BoxGeometry(radius * 2 - .065, .03, .08);
+  const rows = course.map(({ gap, hurdle, spark }, index) => {
+    const sector = Math.floor(index / sectorLength);
     const row = new THREE.Group();
-    const gaps = gapWalls(index);
+    const gate = index % sectorLength === 0 || index === courseRows - 1;
+    let pickup;
     for (let side = 0; side < 4; side++) {
-      const { group, floor, edges, accents, seam, photo, lip } = buildWall(side);
-      const gap = gaps.includes(side);
-      floor.visible = seam.visible = !gap;
-      if (index === courseRows - 1) floor.material = finishMaterial;
-      accents.forEach(accent => { accent.visible = !gap; });
-      if (gap) {
-        edges.material = gapMaterial;
-        lip.visible = true;
+      const wall = face(side);
+      row.add(wall);
+      const empty = gap.includes(side);
+      const edges = new THREE.LineSegments(borderGeometry, empty ? pitLine : grid);
+      edges.position.z = .009;
+      wall.add(edges);
+      if (!empty) {
+        add(wall, tileGeometry, surfaces[sector]);
+        for (const x of [-3.48, 3.48]) add(wall, laneGeometry, glows[sector], x, 0, .021);
+        if (index % 2 === 0) {
+          add(wall, girderGeometry, surfaces[sector], 0, -depth / 2 + .13, .061);
+        }
+        if (gate) {
+          add(wall, band, glows[sector], 0, -depth / 2 + .43, .10);
+          add(wall, band, glows[sector], 0, depth / 2 - .43, .10);
+        }
       }
-      if (!gap && textures.length && (side === 1 || side === 3) && index % 3 === 1) {
-        photo.material = textures[(index + side * 2) % textures.length];
-        photo.visible = true;
+      if (hurdle.includes(side)) {
+        add(wall, crossbar, barrierMat, 0, 0, .25);
+        for (const x of [-2.8, -1.4, 0, 1.4, 2.8]) add(wall, marker, markerMat, x, .02, .342);
       }
-      row.add(group);
+      if (spark === side) pickup = add(wall, sparkGeometry, sparkMat, 0, .7, hurdle.includes(side) ? .89 : .57);
+      const photoStart = sector * sectorLength + 1;
+      const photoIndex = [0, 3, 5][sector] + Number(side === 3);
+      if (index === photoStart && (side === 1 || side === 3) && photos[photoIndex]) {
+        mountPhoto(wall, side, photos[photoIndex], renderer);
+      }
     }
     world.add(row);
-    return row;
+    return { row, pickup };
   });
 
-  scene.add(new THREE.HemisphereLight(0xe4e7f3, 0x787074, 1.65));
-  const key = new THREE.DirectionalLight(0xffe5d8, 2.5);
+  scene.add(new THREE.HemisphereLight(0xe0e9f7, 0x696270, 1.55));
+  const key = new THREE.DirectionalLight(0xffe8d8, 2.4);
   key.position.set(-3, 6, 5);
   scene.add(key);
-  const rim = new THREE.DirectionalLight(0xd8def2, 2.6);
+  const rim = new THREE.DirectionalLight(0xb2d7fb, 2.8);
   rim.position.set(4, 4, -4);
   scene.add(rim);
-  const { root, pose } = makeCharacter();
-  scene.add(root);
+
+  const characterModels = new Map();
+  let character = 'riyana';
+  function chooseCharacter(name) {
+    const previous = characterModels.get(character);
+    if (previous) previous.root.visible = false;
+    if (!characterModels.has(name)) {
+      const model = makeCharacter(name);
+      scene.add(model.root);
+      characterModels.set(name, model);
+    }
+    character = name;
+    characterModels.get(name).root.visible = true;
+  }
+  chooseCharacter(character);
 
   const contact = document.createElement('canvas');
   contact.width = contact.height = 64;
   const con = contact.getContext('2d');
-  const shade = con.createRadialGradient(32, 32, 2, 32, 32, 31);
+  const shade = con.createRadialGradient(20, 27, 2, 32, 32, 31);
   shade.addColorStop(0, '#000d');
   shade.addColorStop(1, '#0000');
   con.fillStyle = shade;
   con.fillRect(0, 0, 64, 64);
-  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1.55, 1.75), new THREE.MeshBasicMaterial({
+  const shadow = add(scene, new THREE.PlaneGeometry(1.7, 1.85), new THREE.MeshBasicMaterial({
     map: new THREE.CanvasTexture(contact), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1,
-  }));
+  }), 0, -radius + .036);
   shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = -wallRadius + .035;
-  scene.add(shadow);
 
   let width = 0;
   let height = 0;
-  function render({ travel, angle, jump, drop, reduced }) {
+  let lastFov = 0;
+  function resize(fovForAspect) {
     const size = canvas.getBoundingClientRect();
     if (!size.width || !size.height) return;
     if (size.width !== width || size.height !== height) {
       width = size.width;
       height = size.height;
-      renderer.setPixelRatio(Math.min(devicePixelRatio, 1.65));
+      renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6));
       renderer.setSize(width, height, false);
       camera.aspect = width / height;
-      camera.fov = camera.aspect < 1 ? 75 : 57;
+      lastFov = 0;
+    }
+    const fov = fovForAspect(camera.aspect);
+    if (Math.abs(lastFov - fov) > .12) {
+      lastFov = camera.fov = fov;
       camera.updateProjectionMatrix();
     }
 
-    const distance = travel / 100;
-    const drift = reduced ? 0 : Math.sin(distance * 1.2) * .056;
-    const rollPhase = Math.abs(Math.sin(angle * 2));
-    const playerRow = Math.floor((travel + runnerDepth) / panelDepth);
-    const offEdge = gapWalls(playerRow).includes(((Math.round(angle / (Math.PI / 2)) % 4) + 4) % 4);
-    const wallScale = wallRadius / Math.max(Math.abs(Math.cos(angle)), Math.abs(Math.sin(angle)));
-    root.position.set(.12 + drift, -wallScale + jump * 1.57 - drop * 6.6, 0);
-    root.rotation.z = -rollPhase * .21;
-    pose(distance / 4.8, jump, drop, rollPhase);
-    shadow.visible = !offEdge && rollPhase < .21 && !drop;
-    shadow.material.opacity = 1 - jump * .68;
-    shadow.position.x = root.position.x;
+    return true;
+  }
 
-    world.rotation.z = -angle;
-    rows.forEach((row, index) => {
-      row.position.z = distance + playerZ - (index + .5) * tileDepth;
-      row.visible = row.position.z < 9 && row.position.z > -70;
-    });
-    camera.position.set(-.47 + drift * .45, -1.29 + jump * .21, camera.aspect < 1 ? 6.6 : 5.25);
-    camera.lookAt(0, -1.12 + jump * .12, -21);
+  function preview(time, reduced) {
+    if (!resize(() => 34)) return;
+    world.visible = false;
+    const { root, pose } = characterModels.get(character);
+    root.position.set(0, -.04, 0);
+    root.rotation.set(0, reduced ? -.27 : -.45 + Math.sin(time * 1.17) * .58, 0);
+    pose(0, 0, 0, 0);
+    shadow.visible = true;
+    shadow.position.set(0, -.045, 0);
+    shadow.material.opacity = .8;
+    camera.position.set(.04, 1.34, -4.65);
+    camera.lookAt(0, 1.06, 0);
     renderer.render(scene, camera);
   }
 
-  return { render };
+  function render({ travel, angle, jump, drop, reduced, speed, collected, elapsed }) {
+    if (!resize(aspect => (aspect < 1 ? 74 : 57) + (reduced ? 0 : (speed - 430) / 75))) return;
+    world.visible = true;
+    const distance = travel / 100;
+    const drift = reduced ? 0 : Math.sin(elapsed * 9.2) * .058;
+    const rollPhase = Math.abs(Math.sin(angle * 2));
+    const playerRow = Math.floor((travel + runnerDepth) / panelDepth);
+    const offEdge = course[playerRow]?.gap.includes(wallIndex(Math.round(angle / (Math.PI / 2))));
+    const wallScale = radius / Math.max(Math.abs(Math.cos(angle)), Math.abs(Math.sin(angle)));
+    const { root, pose } = characterModels.get(character);
+    root.position.set(.10 + drift, -wallScale + jump * 1.67 - drop * 6.6, 0);
+    root.rotation.set(0, 0, -rollPhase * .18);
+    pose(reduced ? 0 : elapsed, jump, drop, rollPhase);
+    shadow.visible = !offEdge && rollPhase < .21 && !drop;
+    shadow.material.opacity = 1 - jump * .68;
+    shadow.position.set(root.position.x, -radius + .036, 0);
+
+    world.rotation.z = -angle;
+    rows.forEach(({ row, pickup }, index) => {
+      row.position.z = distance + playerZ - (index + .5) * depth;
+      row.visible = row.position.z < 8 && row.position.z > -57;
+      if (!pickup || !row.visible) return;
+      pickup.visible = !collected.has(index);
+      if (!reduced) {
+        pickup.rotation.set(elapsed * 2.9, 0, elapsed * 1.1);
+        pickup.position.z = .64 + Math.sin(elapsed * 4 + index) * .08;
+      }
+    });
+    camera.position.set(-.38 + drift * .7, -1.21 + jump * .25, camera.aspect < 1 ? 6.9 : 5.28);
+    camera.lookAt(0, -1.04 + jump * .13, -20);
+    renderer.render(scene, camera);
+  }
+  return { render, preview, chooseCharacter };
 }

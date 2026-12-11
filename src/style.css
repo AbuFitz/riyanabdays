@@ -59,9 +59,6 @@ em { font-style: normal; }
 .hud span, .hud button { border-radius: 100px; background: #111e; padding: .45rem .7rem; }
 .hud button { margin-left: auto; }
 progress { width: min(22vw, 130px); height: 5px; accent-color: var(--accent); }
-#controls { position: absolute; display: flex; gap: 9px; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); bottom: max(9px, env(safe-area-inset-bottom)); }
-#controls button { min-width: 49px; height: 46px; border: 1px solid #ffffff54; border-radius: 100px; background: #161616e8; color: #f0f0f0; font-size: 1.25rem; }
-#jump { margin-left: auto; }
 #run-notice { font-size: clamp(1.3rem, 5vmin, 2.6rem); top: 40%; }
 .puzzle-screen { display: grid; align-content: center; justify-items: center; gap: 21px; padding-top: 66px; }
 .puzzle-heading { text-align: center; }
@@ -109,3 +106,27 @@ figure img { display: block; width: 100%; max-height: 59dvh; object-fit: cover; 
 
 .confetti { position: fixed; inset: 0; z-index: 10; pointer-events: none; overflow: hidden; }
 .confetti i { position: absolute; width: 6px; height: 10px; }
+#play { touch-action:none; user-select:none; }
+.cast { display:flex; gap:8px; flex-wrap:wrap; justify-content:center; }
+.cast button { min-height:42px; padding:.52rem .8rem; border:1px solid #555; border-radius:8px; color:#eee; background:#121212; }
+.cast button[aria-pressed="true"] { color:#111; background:#eee; border-color:#eee; }
+.touch-instructions { display:none; }
+#run-controls { position:absolute; bottom:max(13px,env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%); text-align:center; white-space:nowrap; font-size:.75rem; background:#101010d9; padding:6px 12px; border-radius:100px; pointer-events:none; }
+#spark-count { color:#ffda8b; }
+.hud #sound { margin-left:auto; }
+.hud #pause { margin-left:0; }
+#rotate-prompt { width:min(86vw,355px); padding:27px 23px 20px; background:#101010; border:1px solid #454545; border-radius:16px; color:#eee; text-align:center; }
+#rotate-prompt::backdrop { background:#000c; backdrop-filter:blur(5px); }
+#rotate-prompt h2 { font-size:1.9rem; }
+#rotate-prompt p { color:#bbb; line-height:1.5; }
+#rotate-prompt button { display:block; margin:0 auto; }
+.phone-icon { display:grid; place-items:center; height:57px; margin-bottom:9px; }
+.phone-icon span { width:26px; height:44px; border:2px solid #eee; position:relative; border-radius:5px; transform:rotate(-65deg); }
+.phone-icon span::after { content:''; height:2px; width:9px; border-radius:2px; background:#aaa; position:absolute; bottom:4px; left:7px; }
+@media(pointer:coarse) { .touch-instructions { display:block; } }
+@media(max-width:420px) { .hud { gap:4px; font-size:.69rem; }.hud span,.hud button { padding:.4rem .5rem; }.hud progress { width:13vw; } }
+#gallery-message { font-size:clamp(1.55rem,5.7vmin,3.6rem); max-width:min(75vw, 650px); line-height:1.13; }
+#ready { gap:18px; }
+.run-setup { display:grid; justify-items:center; gap:12px; }
+#preview-slot { position:relative; isolation:isolate; width:min(46vw,235px); height:clamp(120px,26dvh,230px); border:1px solid #292929; border-radius:12px; overflow:hidden; background:#050609; }
+@media(orientation:landscape) { #ready { flex-direction:row; } #preview-slot { height:min(56dvh,280px); width:min(34vw,260px); } }

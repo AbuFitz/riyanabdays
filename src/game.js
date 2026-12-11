@@ -1,24 +1,42 @@
 import { GameLoop } from 'kontra';
-import { courseRows, gapWalls, loadImages, panelDepth, renderTunnel, runnerDepth, sectorLength } from './tunnel.js';
+import { loadImages, renderTunnel } from './tunnel.js';
+import { course, courseRows, maxSparks, panelDepth, runnerDepth, runSpeed, sectorLength, sectorNames, wallIndex } from './course.js';
+import { feedback, toggleSound, unlockSound } from './feedback.js';
 import './words.js';
 
 const byId = id => document.getElementById(id);
 const stage = byId('stage');
-const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-const messages = [
-  'Happy 20th birthday, Riyana.',
-  'That day by the sea.',
-  'The random days out.',
-  'The pictures we actually kept.',
-  'December 11.',
-];
 const runnerCanvas = byId('runner-canvas');
-let runner;
-let photos = [];
+const rotatePrompt = byId('rotate-prompt');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const touch = matchMedia('(pointer: coarse)');
+const portrait = matchMedia('(orientation: portrait)');
+const messages = [
+  ['Happy 20th birthday baba', 4.5],
+  ['the moments we shared', 3.4],
+  ['the growth we had', 3.4],
+  ['the upset and cheerful days', 4],
+  ['all cherished in our hearts', 4],
+  ['we’ve grown. maybe not as much as we hoped this past year, but plenty enough.', 7],
+  ['i appreciate you', 3.6],
+  ['i cherish you, as a friend and as a partner in life', 5.5],
+  ['idk where this is heading', 4],
+  ['but wherever it goes, i pray it’s a blessing for you', 6.5],
+];
+const messageCycle = messages.reduce((total, [, seconds]) => total + seconds, 0);
 const screens = ['home', 'gallery', 'ready', 'play', 'result', 'puzzle', 'note'];
+const jumpDuration = .92;
+const collected = new Set();
+
+let runner;
+let runnerPromise;
+let character = 'riyana';
 let view = 'home';
 let resultMode = '';
+let rotateAction;
+let portraitAllowed = false;
 let galleryTravel = 0;
+let galleryTime = 0;
 let galleryPaused = reducedMotion.matches;
 let travel = 0;
 let wall = 0;
@@ -27,16 +45,19 @@ let jumpTime = 0;
 let fall = 0;
 let lives = 3;
 let checkpoint = 0;
+let elapsed = 0;
+let countdown = 0;
 let hoverX = 0;
 let hoverY = 0;
 let scale = 1;
 let galleryIndex = -1;
 let notice = 0;
-const jumpDuration = 1.04;
+let gesture;
+let requestedRunner = false;
 
 function resize() {
-  const { width, height: screenHeight } = document.querySelector('main').getBoundingClientRect();
-  scale = Math.max(.33, Math.max(width / 1200, screenHeight / 700) * 1.07);
+  const { width, height } = document.querySelector('main').getBoundingClientRect();
+  scale = Math.max(.33, Math.max(width / 1200, height / 700) * 1.07);
   stage.style.perspective = `${Math.max(840, Math.min(1580, width * 1.2))}px`;
 }
 
@@ -44,56 +65,109 @@ function open(id) {
   view = id;
   for (const screen of screens) byId(screen).hidden = id !== screen;
   stage.hidden = id !== 'gallery';
-  runnerCanvas.hidden = id !== 'play';
+  if (id === 'ready') {
+    byId('preview-slot').append(runnerCanvas);
+    prepareRunner().then(() => runner.chooseCharacter(character)).catch(() => {});
+  } else {
+    stage.before(runnerCanvas);
+  }
+  runnerCanvas.hidden = id !== 'play' && id !== 'ready';
   if (id === 'gallery') updateGalleryButton();
   const section = byId(id);
   section.scrollTop = 0;
-  section.querySelector('button')?.focus({ preventScroll: true });
+  if (id === 'play') section.focus({ preventScroll: true });
+  else section.querySelector('button')?.focus({ preventScroll: true });
+}
+
+function gateLandscape(action) {
+  if (!touch.matches || !portrait.matches || portraitAllowed) {
+    action();
+    return;
+  }
+  rotateAction = action;
+  if (!rotatePrompt.open) rotatePrompt.showModal();
+}
+
+function closeRotate(continueRun) {
+  const action = rotateAction;
+  rotateAction = undefined;
+  if (rotatePrompt.open) rotatePrompt.close();
+  if (continueRun) action?.();
 }
 
 function restartSector() {
   travel = checkpoint * sectorLength * panelDepth;
   wall = angle = jumpTime = fall = 0;
+  countdown = 1.75;
+}
+
+const photosReady = fetch('memories.json').then(response => response.json()).then(photos => {
+  loadImages(photos);
+  byId('note-photo').src = photos[1];
+  document.querySelector('.memories').style.setProperty('--cover', `url(${photos[0]})`);
+  return photos;
+}).catch(() => []);
+
+function prepareRunner() {
+  runnerPromise ??= Promise.all([import('./runner.js'), photosReady]).then(([{ createRunner }, photos]) => {
+    runner = createRunner(runnerCanvas, photos);
+  }).catch(error => {
+    runnerPromise = undefined;
+    throw error;
+  });
+  return runnerPromise;
 }
 
 async function start() {
   if (!runner) {
+    if (requestedRunner) return;
     const openingView = view;
     const button = byId('start');
-    button.disabled = true;
+    requestedRunner = button.disabled = true;
     try {
-      const { createRunner } = await import('./runner.js');
+      await prepareRunner();
       if (view !== openingView) return;
-      runner = createRunner(runnerCanvas, photos);
     } catch {
       if (view === openingView) showResult('unavailable');
       return;
     } finally {
-      button.disabled = false;
+      requestedRunner = button.disabled = false;
     }
   }
-  checkpoint = 0;
+  runner.chooseCharacter(character);
+  checkpoint = elapsed = 0;
   lives = 3;
+  collected.clear();
   restartSector();
-  byId('run-notice').textContent = 'Sector 1';
-  notice = 1.1;
   updateHud();
   open('play');
 }
 
+function requestStart() {
+  unlockSound();
+  gateLandscape(start);
+}
+
 function updateHud() {
-  byId('sector').textContent = `Sector ${checkpoint + 1} / 3`;
+  byId('sector').textContent = `${checkpoint + 1}/3 · ${sectorNames[checkpoint]}`;
   byId('progress').value = Math.min(1, (travel + runnerDepth) / (courseRows * panelDepth));
   byId('lives').textContent = `${lives} ${lives === 1 ? 'life' : 'lives'}`;
+  byId('spark-count').firstChild.textContent = `${collected.size} `;
+}
+
+function say(text, duration = 1.25) {
+  byId('run-notice').textContent = text;
+  notice = duration;
 }
 
 function showResult(mode) {
   resultMode = mode;
+  const score = `${collected.size}/${maxSparks} sparks`;
   const copy = {
     unavailable: ['3D unavailable', 'This browser couldn’t start the 3D renderer.', 'Back to menu'],
-    pause: ['Taking a breather?', 'Your place is saved while the game is paused.', 'Keep going →'],
-    retry: ['One more run?', 'You used all three lives. Start again from the first sector.', 'Try again →'],
-    win: ['You made it, Riyana.', 'All three sectors cleared. There’s a little note waiting for you.', 'Read the note'],
+    pause: ['Paused', 'Keep going when you’re ready.', 'Resume'],
+    retry: ['Out of lives', `${score}. Try a different wall on the next run.`, 'Try again →'],
+    win: ['Run complete', `All three sectors · ${score}`, 'Read the note'],
   };
   const [title, body, action] = copy[mode];
   byId('result-title').textContent = title;
@@ -103,12 +177,20 @@ function showResult(mode) {
   open('result');
 }
 
+function canAct() {
+  return view === 'play' && !rotatePrompt.open && !fall && countdown <= 0;
+}
+
 function turn(direction) {
-  if (view === 'play' && !fall) wall += direction;
+  if (!canAct() || Math.abs(wall * Math.PI / 2 - angle) > Math.PI / 3) return;
+  wall += direction;
+  feedback('turn');
 }
 
 function jump() {
-  if (view === 'play' && !jumpTime && !fall) jumpTime = jumpDuration;
+  if (!canAct() || jumpTime) return;
+  jumpTime = jumpDuration;
+  feedback('jump');
 }
 
 function updateGalleryButton() {
@@ -119,42 +201,74 @@ function updateGalleryButton() {
 
 function update(dt) {
   if (view === 'gallery') {
-    if (!galleryPaused) galleryTravel += dt * 135;
-    const index = Math.floor(galleryTravel / 900) % messages.length;
+    if (!galleryPaused) {
+      galleryTravel += dt * 135;
+      galleryTime = (galleryTime + dt) % messageCycle;
+    }
+    let end = 0;
+    const index = messages.findIndex(([, seconds]) => {
+      end += seconds;
+      return galleryTime < end;
+    });
     if (index !== galleryIndex) {
       galleryIndex = index;
-      byId('gallery-message').textContent = messages[index];
+      const caption = byId('gallery-message');
+      caption.textContent = messages[index][0];
+      if (!reducedMotion.matches) caption.animate([{ opacity: .15 }, { opacity: 1 }], { duration: 380, easing: 'ease-out' });
     }
   }
-  if (view !== 'play') return;
+  if (view !== 'play' || rotatePrompt.open) return;
+  if (countdown > 0) {
+    countdown = Math.max(0, countdown - dt);
+    say(countdown > 0 ? `${Math.ceil(countdown)}` : 'Go!', .5);
+    return;
+  }
+  elapsed += dt;
   const target = wall * Math.PI / 2;
-  angle = reducedMotion.matches ? target : angle + (target - angle) * Math.min(1, dt * 11);
+  angle = reducedMotion.matches ? target : angle + (target - angle) * Math.min(1, dt * 13);
   if (fall) {
     fall += dt;
     if (fall >= .52) {
       lives -= 1;
       if (!lives) return showResult('retry');
       restartSector();
-      byId('run-notice').textContent = 'Back at the checkpoint';
-      notice = 1.4;
       updateHud();
     }
     return;
   }
 
-  travel += dt * (460 + checkpoint * 32);
+  travel += dt * runSpeed(travel);
+  const wasJumping = jumpTime > 0;
   jumpTime = Math.max(0, jumpTime - dt);
+  const lift = Math.sin(Math.PI * jumpTime / jumpDuration);
   const position = travel + runnerDepth;
   const row = Math.floor(position / panelDepth);
-  if (row >= courseRows) return showResult('win');
+  if (row >= courseRows) {
+    feedback('win');
+    showResult('win');
+    return;
+  }
   const nextSector = Math.floor(row / sectorLength);
   if (nextSector > checkpoint) {
     checkpoint = nextSector;
-    byId('run-notice').textContent = `Checkpoint · Sector ${checkpoint + 1}`;
-    notice = 1.25;
+    say(sectorNames[checkpoint]);
+    feedback('checkpoint');
   }
-
-  if (gapWalls(row).includes((wall % 4 + 4) % 4) && !jumpTime) fall = dt;
+  const tile = course[row];
+  const side = wallIndex(Math.round(angle / (Math.PI / 2)));
+  const offset = position % panelDepth;
+  const gap = tile.gap.includes(side) && offset > 34 && offset < panelDepth - 30 && lift < .11;
+  const hurdle = tile.hurdle.includes(side) && Math.abs(offset - panelDepth / 2) < 39 && lift < .38;
+  if (gap || hurdle) {
+    feedback('crash');
+    fall = dt;
+    say(hurdle ? 'Missed the jump' : 'Watch the gap');
+  } else if (tile.spark === side && Math.abs(offset - panelDepth / 2 + 70) < 118 && !collected.has(row)) {
+    collected.add(row);
+    feedback('spark');
+  } else if (wasJumping && !jumpTime) {
+    feedback('land');
+  }
   if (notice > 0) {
     notice -= dt;
     if (notice <= 0) byId('run-notice').textContent = '';
@@ -168,54 +282,118 @@ function render() {
       travel: galleryTravel, angle: 0, scale,
       swayX: reducedMotion.matches ? 0 : hoverX,
       swayY: reducedMotion.matches ? 0 : hoverY,
-      playing: false,
     });
+  } else if (view === 'ready' && runner) {
+    runner.preview(performance.now() / 1000, reducedMotion.matches);
   } else if (view === 'play') {
     runner.render({
-      travel, angle, jump: Math.sin(Math.PI * jumpTime / jumpDuration),
-      drop: fall / .52, reduced: reducedMotion.matches,
+      travel, angle, jump: Math.sin(Math.PI * jumpTime / jumpDuration), drop: fall / .52,
+      reduced: reducedMotion.matches, speed: runSpeed(travel), collected, elapsed,
     });
   }
 }
 
 for (const button of document.querySelectorAll('[data-open]')) button.onclick = () => open(button.dataset.open);
-byId('start').onclick = start;
-byId('replay').onclick = start;
+for (const button of document.querySelectorAll('[data-character]')) {
+  button.onclick = () => {
+    character = button.dataset.character;
+    runner?.chooseCharacter(character);
+    for (const choice of document.querySelectorAll('[data-character]')) choice.setAttribute('aria-pressed', String(choice === button));
+  };
+}
+byId('start').onclick = requestStart;
+byId('replay').onclick = requestStart;
 byId('pause').onclick = () => showResult('pause');
+byId('sound').onclick = event => {
+  const enabled = toggleSound();
+  event.currentTarget.setAttribute('aria-pressed', String(enabled));
+  event.currentTarget.textContent = enabled ? 'Sound on' : 'Sound off';
+};
 byId('result-action').onclick = () => {
-  if (resultMode === 'pause') open('play');
-  else if (resultMode === 'retry') start();
+  unlockSound();
+  if (resultMode === 'pause') gateLandscape(() => open('play'));
+  else if (resultMode === 'retry') requestStart();
   else if (resultMode === 'unavailable') open('home');
   else open('note');
 };
+byId('portrait-continue').onclick = () => {
+  portraitAllowed = true;
+  unlockSound();
+  closeRotate(true);
+};
+byId('rotate-cancel').onclick = () => {
+  closeRotate(false);
+  if (view === 'play') showResult('pause');
+};
+rotatePrompt.addEventListener('cancel', event => {
+  event.preventDefault();
+  byId('rotate-cancel').click();
+});
+portrait.addEventListener('change', () => {
+  if (!portrait.matches) {
+    portraitAllowed = false;
+    if (rotatePrompt.open) closeRotate(true);
+  } else if (view === 'play' && touch.matches && !portraitAllowed) {
+    gesture = undefined;
+    gateLandscape(() => {});
+  }
+});
+
 byId('gallery-pause').onclick = () => { galleryPaused = !galleryPaused; updateGalleryButton(); };
-byId('left').onclick = () => turn(-1);
-byId('right').onclick = () => turn(1);
-byId('jump').onclick = jump;
 byId('gallery').addEventListener('pointermove', event => {
   if (event.pointerType !== 'mouse') return;
   hoverX = (event.clientX / innerWidth - .5) * 4;
   hoverY = (.5 - event.clientY / innerHeight) * 4;
 });
+
+const play = byId('play');
+play.addEventListener('pointerdown', event => {
+  if (!event.isPrimary || event.target.closest('button') || !canAct()) return;
+  gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, handled: false };
+  play.setPointerCapture(event.pointerId);
+  unlockSound();
+});
+play.addEventListener('pointermove', event => {
+  if (!gesture || gesture.id !== event.pointerId || gesture.handled) return;
+  const x = event.clientX - gesture.x;
+  const y = event.clientY - gesture.y;
+  if (Math.abs(x) >= 25 && Math.abs(x) > Math.abs(y) * 1.14) {
+    gesture.handled = true;
+    turn(x > 0 ? 1 : -1);
+  } else if (y < -24 && Math.abs(y) > Math.abs(x)) {
+    gesture.handled = true;
+    jump();
+  }
+});
+play.addEventListener('pointerup', event => {
+  if (!gesture || gesture.id !== event.pointerId) return;
+  const x = event.clientX - gesture.x;
+  const y = event.clientY - gesture.y;
+  if (!gesture.handled) {
+    if (Math.abs(x) >= 25 && Math.abs(x) > Math.abs(y)) turn(x > 0 ? 1 : -1);
+    else if (y < -24 || Math.hypot(x, y) < 24) jump();
+  }
+  gesture = undefined;
+});
+play.addEventListener('pointercancel', () => { gesture = undefined; });
 window.addEventListener('keydown', event => {
-  if (view !== 'play') return;
+  if (view !== 'play' || rotatePrompt.open) return;
   if (event.code === 'Escape') showResult('pause');
   if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'Space'].includes(event.code)) return;
+  if (event.code === 'Space' && event.target.closest?.('button')) return;
   event.preventDefault();
   if (event.repeat) return;
+  unlockSound();
   if (event.code === 'ArrowLeft') turn(-1);
   if (event.code === 'ArrowRight') turn(1);
   if (event.code === 'ArrowUp' || event.code === 'Space') jump();
 });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && view === 'play') showResult('pause');
+  if (document.hidden && view === 'play') {
+    closeRotate(false);
+    showResult('pause');
+  }
 });
-fetch('memories.json').then(response => response.json()).then(urls => {
-  photos = urls;
-  loadImages(photos);
-  byId('note-photo').src = photos[1];
-  document.querySelector('.memories').style.setProperty('--cover', `url(${photos[0]})`);
-}).catch(console.error);
 window.addEventListener('resize', resize);
 resize();
 open('home');
