@@ -8,6 +8,7 @@ import { celebrate } from './celebration.js';
 const byId = id => document.getElementById(id);
 const stage = byId('stage');
 const runnerCanvas = byId('runner-canvas');
+const previewSlot = byId('preview-slot');
 const rotatePrompt = byId('rotate-prompt');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const touch = matchMedia('(pointer: coarse)');
@@ -56,6 +57,8 @@ let galleryIndex = -1;
 let notice = 0;
 let gesture;
 let requestedRunner = false;
+let previewYaw;
+let previewDrag;
 
 function resize() {
   const { width, height } = document.querySelector('main').getBoundingClientRect();
@@ -70,10 +73,11 @@ function open(id) {
   for (const screen of screens) byId(screen).hidden = id !== screen;
   stage.hidden = id !== 'gallery';
   if (id === 'ready') {
-    byId('preview-slot').append(runnerCanvas);
+    previewSlot.append(runnerCanvas);
     prepareRunner().then(() => runner.chooseCharacter(character)).catch(() => {});
   } else {
     stage.before(runnerCanvas);
+    previewDrag = undefined;
   }
   runnerCanvas.hidden = id !== 'play' && id !== 'ready';
   if (id === 'gallery') updateGalleryButton();
@@ -289,7 +293,7 @@ function render() {
       swayY: reducedMotion.matches ? 0 : hoverY,
     });
   } else if (view === 'ready' && runner) {
-    runner.preview(performance.now() / 1000, reducedMotion.matches);
+    runner.preview(performance.now() / 1000, reducedMotion.matches, previewYaw);
   } else if (view === 'play') {
     runner.render({
       travel, angle, jump: Math.sin(Math.PI * jumpTime / jumpDuration), drop: fall / .52,
@@ -302,10 +306,32 @@ for (const button of document.querySelectorAll('[data-open]')) button.onclick = 
 for (const button of document.querySelectorAll('[data-character]')) {
   button.onclick = () => {
     character = button.dataset.character;
+    previewYaw = undefined;
     runner?.chooseCharacter(character);
     for (const choice of document.querySelectorAll('[data-character]')) choice.setAttribute('aria-pressed', String(choice === button));
   };
 }
+function previewAngle() {
+  return previewYaw ?? (reducedMotion.matches ? -.27 : -.45 + Math.sin(performance.now() / 1000 * 1.17) * .38);
+}
+
+previewSlot.addEventListener('pointerdown', event => {
+  if (!event.isPrimary || event.button !== 0 || !runner) return;
+  previewDrag = { id: event.pointerId, start: event.clientX, yaw: previewAngle() };
+  previewSlot.setPointerCapture(event.pointerId);
+});
+previewSlot.addEventListener('pointermove', event => {
+  if (previewDrag?.id !== event.pointerId) return;
+  const distance = event.clientX - previewDrag.start;
+  previewYaw = (previewDrag.yaw + distance * Math.PI * 2 / previewSlot.clientWidth) % (Math.PI * 2);
+});
+previewSlot.addEventListener('lostpointercapture', () => { previewDrag = undefined; });
+previewSlot.addEventListener('keydown', event => {
+  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+  event.preventDefault();
+  previewYaw = previewAngle() + (event.key === 'ArrowRight' ? 1 : -1) * Math.PI / 8;
+});
+
 byId('start').onclick = requestStart;
 byId('replay').onclick = requestStart;
 byId('pause').onclick = () => showResult('pause');

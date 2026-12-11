@@ -169,12 +169,12 @@ export function createRunner(canvas, photos) {
     return true;
   }
 
-  function preview(time, reduced) {
+  function preview(time, reduced, yaw) {
     if (!resize(() => 34)) return;
     world.visible = false;
     const { root, pose } = characterModels.get(character);
     root.position.set(0, -.04, 0);
-    root.rotation.set(0, reduced ? -.27 : -.45 + Math.sin(time * 1.17) * .58, 0);
+    root.rotation.set(0, yaw ?? (reduced ? -.27 : -.45 + Math.sin(time * 1.17) * .38), 0);
     pose(0, 0, 0, 0);
     shadow.visible = true;
     shadow.position.set(0, -.045, 0);

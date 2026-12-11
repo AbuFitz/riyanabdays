@@ -156,9 +156,9 @@ export function makeCharacter(character) {
   const arms = [];
   const legs = [];
   for (const side of [-1, 1]) {
-    const shoulder = joint(torso, side * .274, .534);
+    const shoulder = joint(torso, side * (isAbubakr ? .337 : .289), .534);
     const elbow = joint(shoulder, 0, -.293);
-    shoulder.rotation.z = side * .15;
+    shoulder.rotation.z = side * .12;
     part(shoulder, capsule, armsMaterial, [0, -.145, 0], [.149, .174, .154]);
     part(elbow, capsule, armsMaterial, [0, -.132, 0], [.134, .150, .136]);
     part(elbow, sphere, skin, [0, -.280, -.005], [.068, .092, .051]);
@@ -186,14 +186,14 @@ export function makeCharacter(character) {
     head.rotation.y = -gait * .045;
     arms.forEach(({ shoulder, elbow }, index) => {
       const stride = (index ? gait : -gait);
-      shoulder.rotation.x = stride * .64 - .30 * tuck;
-      elbow.rotation.x = -.86 - .33 * stride;
+      shoulder.rotation.x = stride * .59 + .29 * tuck;
+      elbow.rotation.x = .85 + .24 * stride + .21 * tuck;
     });
     legs.forEach(({ hip, knee, ankle }, index) => {
       const stride = (index ? -gait : gait);
-      hip.rotation.x = -.21 + stride * .62 + tuck * (index ? .77 : -.54);
-      knee.rotation.x = .16 + .91 * Math.max(0, -stride) + tuck * .62;
-      ankle.rotation.x = -.21 - .28 * stride;
+      hip.rotation.x = .08 + stride * .67 + tuck * (index ? .85 : .35);
+      knee.rotation.x = -.19 - .87 * Math.max(0, -stride) - tuck * .72;
+      ankle.rotation.x = .04 - .26 * stride;
     });
     skirt?.((u, v) => {
       const theta = u * Math.PI * 2;
