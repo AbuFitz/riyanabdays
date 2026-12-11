@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow, noimageindex">
+  <meta name="theme-color" content="#160e24">
+  <title>For Riyana ♡</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <div id="scenery" aria-hidden="true"></div>
+  <img id="backdrop" alt="" hidden>
+  <canvas id="track" aria-hidden="true"></canvas>
+  <section id="intro" class="screen">
+    <p class="eyebrow">December 11 · Made for you</p>
+    <h1>Riyana’s<br><em>birthday run.</em></h1>
+    <p class="rotate">Turn your phone sideways for the full experience.</p>
+    <p class="instructions">Jump over the flowers and collect the hearts.<br>There’s a little surprise at the finish.</p>
+    <button id="start" class="primary">Start the run <span aria-hidden="true">→</span></button>
+    <button id="gift" class="quiet">Open the gift</button>
+  </section>
+  <section id="play" hidden>
+    <div class="hud"><span id="hearts">♡ 0</span><progress id="progress" max="42" value="0" aria-label="Distance to finish"></progress><button id="pause" class="quiet">Pause</button></div>
+    <img id="glimpse" alt="" hidden>
+    <p id="message" aria-live="polite">Happy 20th birthday, my love.</p>
+    <button id="jump" aria-label="Jump"><span aria-hidden="true">↑</span></button>
+    <span id="hint">Tap anywhere or press Space to jump</span>
+  </section>
+  <section id="paused" class="screen" hidden>
+    <h2>Taking a breather?</h2>
+    <button id="resume" class="primary">Keep running <span aria-hidden="true">→</span></button>
+    <button id="skip" class="quiet">Open the gift</button>
+  </section>
+  <section id="finish" class="screen" hidden>
+    <div class="letter">
+      <p class="eyebrow">To Riyana, with love</p>
+      <h2>Happy 20th,<br><em>my love.</em></h2>
+      <p>I gave you your gifts early, but I still wanted you to have something from me today. So here’s a little place for the photos I keep coming back to.</p>
+      <p>I hope 20 is kind to you and gives you so many reasons to smile. Happy birthday, Riyana.</p>
+      <p class="signed">Love, Abukar ♡</p>
+      <button id="replay" class="quiet">Play again ↻</button>
+    </div>
+    <div id="album">
+      <div id="photo-frame"><img id="photo" alt="" hidden></div>
+      <div class="album-controls">
+        <button id="prev" class="quiet" aria-label="Previous memory">←</button>
+        <span id="photo-number" aria-live="polite"></span>
+        <button id="next" class="quiet" aria-label="Next memory">→</button>
+      </div>
+    </div>
+  </section>
+</main>
+<script type="module" src="game.js"></script>
+</body>
+</html>
