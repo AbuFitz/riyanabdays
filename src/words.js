@@ -90,23 +90,27 @@ function select(index, focus = false) {
 
 function confetti() {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const colors = ['#c4ddff', '#85aef2', '#e9e9e9', '#e6b7ca', '#f1d6a0'];
+  const colors = ['#9ac9ff', '#527cff', '#fff5dc', '#ff8fbc', '#ffe16f', '#86eac1'];
   const burst = document.createElement('div');
   burst.className = 'confetti';
   burst.setAttribute('aria-hidden', 'true');
-  for (let i = 0; i < 44; i++) {
+  for (let i = 0; i < 128; i++) {
     const piece = document.createElement('i');
-    const drift = Math.random() * 260 - 130;
+    const drift = Math.random() * 240 - 120;
+    const width = 4 + Math.random() * 7;
+    piece.style.width = `${width}px`;
+    piece.style.height = `${width * (1 + Math.random() * .85)}px`;
+    piece.style.borderRadius = i % 3 === 0 ? '50%' : '1px';
     piece.style.left = `${3 + Math.random() * 94}%`;
     piece.style.background = colors[i % colors.length];
     burst.append(piece);
     piece.animate([
-      { transform: 'translate3d(0,-20px,0) rotate(0deg)', opacity: 1 },
-      { transform: `translate3d(${drift}px,108dvh,0) rotate(${drift * 6}deg)`, opacity: .85 },
-    ], { duration: 1150 + Math.random() * 1100, delay: Math.random() * 350, easing: 'cubic-bezier(.25,.35,.53,1)', fill: 'both' });
+      { transform: 'translate3d(0,-20px,0) rotate3d(1,1,0,0deg)', opacity: 1 },
+      { transform: `translate3d(${drift}px,108dvh,0) rotate3d(1,1,.4,${drift * 8}deg)`, opacity: .8 },
+    ], { duration: 1700 + Math.random() * 2100, delay: (i / 128) * 1800, easing: 'linear', fill: 'both' });
   }
   document.body.append(burst);
-  setTimeout(() => burst.remove(), 2750);
+  setTimeout(() => burst.remove(), 5800);
 }
 
 byId('guess-form').addEventListener('submit', event => {
@@ -140,6 +144,9 @@ byId('guess-form').addEventListener('submit', event => {
   status.textContent = `${solved.size}/${entries.length} correct.`;
   if (solved.size === entries.length) {
     select(current);
+    status.textContent = 'ayy… you win… a lifetime of Abubakr and his annoying ass';
+    byId('hint-button').hidden = true;
+    navigator.vibrate?.([65, 45, 65, 45, 140]);
     byId('puzzle-done').hidden = false;
     byId('puzzle-done').focus();
     confetti();
