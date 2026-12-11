@@ -12,11 +12,9 @@ const messages = [
   'I love the little moments with you.',
   'Here’s to more days like these.',
 ];
-const avatar = document.createElement('div');
-avatar.id = 'avatar';
-avatar.innerHTML = '<img class="body" src="runner.webp" alt=""><img class="scarf" src="runner.webp" alt="">';
-stage.after(avatar);
-
+const runnerCanvas = byId('runner-canvas');
+let runner;
+let photos = [];
 const screens = ['home', 'gallery', 'ready', 'play', 'result', 'puzzle', 'note'];
 let view = 'home';
 let resultMode = '';
@@ -32,26 +30,21 @@ let checkpoint = 0;
 let hoverX = 0;
 let hoverY = 0;
 let scale = 1;
-let perspective = 1100;
-let height = 0;
 let galleryIndex = -1;
 let notice = 0;
 const jumpDuration = 1.04;
 
 function resize() {
   const { width, height: screenHeight } = document.querySelector('main').getBoundingClientRect();
-  height = screenHeight;
-  scale = Math.max(.33, Math.max(width / 1200, height / 700) * 1.07);
-  perspective = Math.max(840, Math.min(1580, width * 1.2));
-  stage.style.perspective = `${perspective}px`;
+  scale = Math.max(.33, Math.max(width / 1200, screenHeight / 700) * 1.07);
+  stage.style.perspective = `${Math.max(840, Math.min(1580, width * 1.2))}px`;
 }
 
 function open(id) {
   view = id;
   for (const screen of screens) byId(screen).hidden = id !== screen;
-  const hasStage = id === 'gallery' || id === 'play';
-  stage.hidden = !hasStage;
-  avatar.hidden = id !== 'play';
+  stage.hidden = id !== 'gallery';
+  runnerCanvas.hidden = id !== 'play';
   if (id === 'gallery') updateGalleryButton();
   const section = byId(id);
   section.scrollTop = 0;
@@ -63,7 +56,22 @@ function restartSector() {
   wall = angle = jumpTime = fall = 0;
 }
 
-function start() {
+async function start() {
+  if (!runner) {
+    const openingView = view;
+    const button = byId('start');
+    button.disabled = true;
+    try {
+      const { createRunner } = await import('./runner.js');
+      if (view !== openingView) return;
+      runner = createRunner(runnerCanvas, photos);
+    } catch {
+      if (view === openingView) showResult('unavailable');
+      return;
+    } finally {
+      button.disabled = false;
+    }
+  }
   checkpoint = 0;
   lives = 3;
   restartSector();
@@ -82,6 +90,7 @@ function updateHud() {
 function showResult(mode) {
   resultMode = mode;
   const copy = {
+    unavailable: ['3D unavailable', 'This browser couldn’t start the 3D renderer.', 'Back to menu'],
     pause: ['Taking a breather?', 'Your place is saved while the game is paused.', 'Keep going →'],
     retry: ['One more run?', 'You used all three lives. Start again from the first sector.', 'Try again →'],
     win: ['You made it, Riyana.', 'All three sectors cleared. There’s a little note waiting for you.', 'Read your note ♡'],
@@ -154,24 +163,18 @@ function update(dt) {
 }
 
 function render() {
-  if (view !== 'play' && view !== 'gallery') return;
-  const playing = view === 'play';
-  renderTunnel({
-    travel: playing ? travel : galleryTravel, angle: playing ? angle : 0,
-    scale: playing ? Math.min(scale, height / 780) : scale,
-    swayX: playing || reducedMotion.matches ? 0 : hoverX,
-    swayY: playing || reducedMotion.matches ? 0 : hoverY,
-    playing,
-  });
-  if (playing) {
-    const runnerScale = Math.min(scale, height / 780);
-    const turnPhase = Math.abs(Math.sin(angle * 2));
-    const baseline = height / 2 + 350 * runnerScale * perspective / (perspective + runnerDepth * runnerScale);
-    const lift = Math.sin(Math.PI * jumpTime / jumpDuration) * height * .24;
-    avatar.style.top = `${baseline - lift + fall * height * .8}px`;
-    avatar.style.opacity = String(1 - fall);
-    avatar.style.setProperty('--lean', `${turnPhase * -9}deg`);
-    avatar.classList.toggle('airborne', jumpTime > 0 || fall > 0);
+  if (view === 'gallery') {
+    renderTunnel({
+      travel: galleryTravel, angle: 0, scale,
+      swayX: reducedMotion.matches ? 0 : hoverX,
+      swayY: reducedMotion.matches ? 0 : hoverY,
+      playing: false,
+    });
+  } else if (view === 'play') {
+    runner.render({
+      travel, angle, jump: Math.sin(Math.PI * jumpTime / jumpDuration),
+      drop: fall / .52, reduced: reducedMotion.matches,
+    });
   }
 }
 
@@ -182,6 +185,7 @@ byId('pause').onclick = () => showResult('pause');
 byId('result-action').onclick = () => {
   if (resultMode === 'pause') open('play');
   else if (resultMode === 'retry') start();
+  else if (resultMode === 'unavailable') open('home');
   else open('note');
 };
 byId('gallery-pause').onclick = () => { galleryPaused = !galleryPaused; updateGalleryButton(); };
@@ -206,7 +210,8 @@ window.addEventListener('keydown', event => {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && view === 'play') showResult('pause');
 });
-fetch('memories.json').then(response => response.json()).then(photos => {
+fetch('memories.json').then(response => response.json()).then(urls => {
+  photos = urls;
   loadImages(photos);
   byId('note-photo').src = photos[1];
   document.querySelector('.memories').style.setProperty('--cover', `url(${photos[0]})`);

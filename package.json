@@ -2,6 +2,14 @@
   "name": "for-riyana",
   "private": true,
   "type": "module",
-  "scripts": {"build":"node build.mjs","start":"python3 -m http.server 4173 --directory dist"},
-  "dependencies": {"kontra":"10.0.2","esbuild":"0.27.0","sharp":"0.34.5"}
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "python3 -m http.server 4173 --directory dist"
+  },
+  "dependencies": {
+    "esbuild": "0.27.0",
+    "kontra": "10.0.2",
+    "sharp": "0.34.5",
+    "three": "0.187.0"
+  }
 }

@@ -30,9 +30,9 @@ const urls = await Promise.all(photos.map(async (name, index) => {
 
 await writeFile('dist/memories.json', JSON.stringify(urls));
 await Promise.all([
-  copyFile('src/runner.webp', 'dist/runner.webp'),
   copyFile('src/index.html', 'dist/index.html'),
   copyFile('src/style.css', 'dist/style.css'),
   copyFile('node_modules/kontra/LICENSE', 'dist/KONTRA-LICENSE.txt'),
-  build({ entryPoints: ['src/game.js'], bundle: true, outfile: 'dist/game.js', format: 'esm' }),
+  copyFile('node_modules/three/LICENSE', 'dist/THREE-LICENSE.txt'),
+  build({ entryPoints: ['src/game.js'], bundle: true, outdir: 'dist', format: 'esm', splitting: true, minify: true }),
 ]);
