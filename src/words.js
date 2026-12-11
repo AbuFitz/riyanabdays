@@ -16,7 +16,7 @@ const entries = [
   {
     number: 4, answer: 'ABUBAKR', row: 3, column: 2, direction: 'Down',
     clue: 'Who said “I love you” first?', hint: 'Who made this?',
-    aliases: ['abukar', 'abu bakar', 'abubakar', 'abubaker', 'abu', 'you', 'me', 'him', 'baba', 'i did', 'you did', 'he did', 'my boyfriend', 'abukar sharif'],
+    aliases: ['abukar', 'abu bakar', 'abubakar', 'abubaker', 'abu', 'you', 'him', 'baba', 'you did', 'he did', 'my boyfriend', 'abukar sharif'],
   },
   {
     number: 2, answer: 'WINGSTOP', alternate: 'BIMS', row: 2, column: 4, direction: 'Down',
@@ -49,7 +49,7 @@ function checkAnswer(entry, value) {
     return entry.alternate;
   }
   if ([entry.answer, ...(entry.aliases ?? [])].some(answer => normalize(answer) === exact)) return entry.answer;
-  if (entry.answer === 'ABUBAKR' && /\b(abu\s*(?:bak[ae]?r|kar)|baba|you|me|him)\b/i.test(value)) return entry.answer;
+  if (entry.answer === 'ABUBAKR' && /\b(abu\s*(?:bak[ae]?r|kar)|baba|you|him)\b/i.test(value)) return entry.answer;
   if (entry.answer === 'SEALIFE' && /\bsea\s*life\b/i.test(value)) return entry.answer;
   return null;
 }
@@ -113,6 +113,17 @@ byId('guess-form').addEventListener('submit', event => {
   event.preventDefault();
   const entry = entries[current];
   if (entry.solved) return;
+  const reply = normalize(input.value);
+  const claimedIt = /^(?:itwasme|itisme|me(?:first)?|myself|i(?:did|saidi(?:love|loved)you|saidit|confessed)(?:first)?|riyana(?:aden)?(?:did)?)$/.test(reply);
+  if (entry.answer === 'ABUBAKR' && claimedIt) {
+    const cross = document.createElement('span');
+    cross.textContent = '✕';
+    cross.setAttribute('aria-hidden', 'true');
+    cross.style.cssText = 'display:inline-block;color:#ff5252;font-size:2.4rem;font-weight:800;line-height:1;vertical-align:middle;margin-right:.45rem';
+    status.replaceChildren(cross, 'why you lying egg');
+    input.select();
+    return;
+  }
   const answer = checkAnswer(entry, input.value);
   if (!answer) {
     status.textContent = 'Try again, or use the hint.';
