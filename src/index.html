@@ -11,33 +11,35 @@
 <body>
 <main>
   <div id="scenery" aria-hidden="true"></div>
-  <img id="backdrop" alt="" hidden>
   <canvas id="track" aria-hidden="true"></canvas>
   <section id="intro" class="screen">
     <p class="eyebrow">December 11 · Made for you</p>
-    <h1>Riyana’s<br><em>birthday run.</em></h1>
+    <h1>Riyana’s<br><em>birthday tunnel.</em></h1>
     <p class="rotate">Turn your phone sideways for the full experience.</p>
-    <p class="instructions">Jump over the flowers and collect the hearts.<br>There’s a little surprise at the finish.</p>
-    <button id="start" class="primary">Start the run <span aria-hidden="true">→</span></button>
-    <button id="gift" class="quiet">Open the gift</button>
+    <p class="instructions">Turn the tunnel to find your footing.<br>Jump the gaps to get to your birthday note.</p>
+    <button id="start" class="primary">Enter the tunnel <span aria-hidden="true">→</span></button>
+    <button id="gift" class="quiet">Read the birthday note</button>
   </section>
   <section id="play" hidden>
-    <div class="hud"><span id="hearts">♡ 0</span><progress id="progress" max="42" value="0" aria-label="Distance to finish"></progress><button id="pause" class="quiet">Pause</button></div>
-    <img id="glimpse" alt="" hidden>
+    <div class="hud"><progress id="progress" max="42" value="0" aria-label="Distance to finish"></progress><button id="pause" class="quiet">Pause</button></div>
     <p id="message" aria-live="polite">Happy 20th birthday, my love.</p>
-    <button id="jump" aria-label="Jump"><span aria-hidden="true">↑</span></button>
-    <span id="hint">Tap anywhere or press Space to jump</span>
+    <div id="controls">
+      <button id="left" aria-label="Rotate left">←</button>
+      <button id="right" aria-label="Rotate right">→</button>
+      <button id="jump" aria-label="Jump">↑</button>
+    </div>
+    <span id="hint">← → turn · ↑ or Space jump</span>
   </section>
   <section id="paused" class="screen" hidden>
     <h2>Taking a breather?</h2>
-    <button id="resume" class="primary">Keep running <span aria-hidden="true">→</span></button>
-    <button id="skip" class="quiet">Open the gift</button>
+    <button id="resume" class="primary">Keep going <span aria-hidden="true">→</span></button>
+    <button id="skip" class="quiet">Read the birthday note</button>
   </section>
   <section id="finish" class="screen" hidden>
     <div class="letter">
       <p class="eyebrow">To Riyana, with love</p>
       <h2>Happy 20th,<br><em>my love.</em></h2>
-      <p>I gave you your gifts early, but I still wanted you to have something from me today. So here’s a little place for the photos I keep coming back to.</p>
+      <p>I love looking back at these pictures. The coast, the random days out, and the little moments in between. I’m glad I got to share them with you.</p>
       <p>I hope 20 is kind to you and gives you so many reasons to smile. Happy birthday, Riyana.</p>
       <p class="signed">Love, Abukar ♡</p>
       <button id="replay" class="quiet">Play again ↻</button>

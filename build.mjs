@@ -1,45 +1,32 @@
-import { copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, rm, writeFile } from 'node:fs/promises';
 import { build } from 'esbuild';
 import sharp from 'sharp';
 
-const photos = (await readdir('.')).filter(name => /\.(jpe?g|png|webp|dng)$/i.test(name)).sort();
+const photos = [
+  'd9b64dc0-dd5e-4716-8af6-f30507df5aae.jpeg',
+  '50263605-c824-4e25-a65f-fab86d262b38.jpeg',
+  '8b2a28ce-43dc-4a06-8c47-0f4a0f346efc.jpeg',
+  'IMG_0578.jpeg',
+  'ddf5a097-ede9-4720-a8f5-3c30b8c6e35d.jpeg',
+  '62d8558b-71a0-4199-adb6-491f0d74e43a.jpeg',
+  'IMG_1193.jpeg',
+  '6be34529-ce32-4d3a-b89f-188d75c49925.jpeg',
+  'a9fa8b48-510a-4926-87de-2134fcdc9661.jpeg',
+  'f289630a-fbd1-41e2-baf2-d9d1d7248404.jpeg',
+];
+
+await rm('dist/memories', { recursive: true, force: true });
 await mkdir('dist/memories', { recursive: true });
-
-const urls = [];
-for (const [index, name] of photos.entries()) {
-  let input = name;
-  if (name.toLowerCase().endsWith('.dng')) {
-    // Use the camera's embedded JPEG preview so the browser can display RAW uploads.
-    const raw = await readFile(name);
-    const previews = [];
-    for (let start = raw.indexOf(Buffer.from([255, 216, 255])); start >= 0;) {
-      const end = raw.indexOf(Buffer.from([255, 217]), start + 3);
-      if (end < 0) break;
-      previews.push(raw.subarray(start, end + 2));
-      start = raw.indexOf(Buffer.from([255, 216, 255]), start + 3);
-    }
-    for (const preview of previews.sort((a, b) => b.length - a.length)) {
-      try {
-        input = await sharp(preview).rotate().resize({ width: 1200, height: 1200, fit: 'inside', withoutEnlargement: true }).webp({ quality: 83 }).toBuffer();
-        break;
-      } catch {
-        // Continue to the next candidate when a marker occurs inside unrelated RAW data.
-      }
-    }
-    if (typeof input === 'string') {
-      console.warn(`No embedded photograph could be decoded in ${name}`);
-      continue;
-    }
-  }
-
+const urls = await Promise.all(photos.map(async (name, index) => {
   const url = `memories/${index + 1}.webp`;
-  if (Buffer.isBuffer(input)) {
-    await writeFile(`dist/${url}`, input);
-  } else {
-    await sharp(input).rotate().resize({ width: 1200, height: 1200, fit: 'inside', withoutEnlargement: true }).webp({ quality: 83 }).toFile(`dist/${url}`);
-  }
-  urls.push(url);
-}
+  await sharp(name).rotate().resize({
+    width: 1200,
+    height: 1200,
+    fit: 'inside',
+    withoutEnlargement: true,
+  }).webp({ quality: 83 }).toFile(`dist/${url}`);
+  return url;
+}));
 
 await writeFile('dist/memories.json', JSON.stringify(urls));
 await Promise.all([

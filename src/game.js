@@ -1,19 +1,20 @@
 import { GameLoop } from 'kontra';
+import { drawTunnel, gapWall, panelDepth } from './tunnel.js';
 
 const byId = id => document.getElementById(id);
 const canvas = byId('track');
 const ctx = canvas.getContext('2d');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const messages = [
-  'Happy 20th birthday, my love.',
-  'I’d replay these days with you.',
+  'Happy 20th birthday, Riyana.',
+  'I still think about that day by the sea.',
   'That smile gets me every time.',
   'I love the little moments with you.',
-  'I hope this year feels like you.',
-  'Here’s to more photos we’ll look back on.',
+  'Here’s to more days worth taking pictures of.',
   'One last thing before you go…',
 ];
 const finishTime = 42;
-const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const playerPosition = .88;
 const photosReady = fetch('memories.json')
   .then(response => response.ok ? response.json() : [])
   .catch(() => []);
@@ -21,37 +22,25 @@ const photosReady = fetch('memories.json')
 let view = 'intro';
 let width = 0;
 let height = 0;
-let scale = 1;
-let floor = 0;
 let elapsed = 0;
-let distance = 0;
-let nextSpawn = 0;
-let jumpHeight = 0;
-let velocity = 0;
-let hearts = 0;
-let objects = [];
+let travel = 0;
+let wall = 0;
+let angle = 0;
+let jumpTime = 0;
+let falling = 0;
 let photos = [];
+let images = [];
 let photoIndex = 0;
 let messageIndex = -1;
-let flash = 0;
-let spawnCount = 0;
-const playerX = () => Math.max(52, width * .19);
-const stars = Array.from({ length: 54 }, (_, i) => ({
-  x: ((i * 137) % 563) / 563,
-  y: ((i * 89) % 311) / 311,
-  radius: i % 5 === 0 ? 1.5 : .7,
-}));
 
 function resize() {
   const bounds = canvas.getBoundingClientRect();
   const dpr = Math.min(devicePixelRatio, 2);
-  scale = Math.max(.7, Math.min(1.7, bounds.height / 410));
-  width = bounds.width / scale;
-  height = bounds.height / scale;
-  floor = height * .80;
-  canvas.width = Math.round(bounds.width * dpr);
-  canvas.height = Math.round(bounds.height * dpr);
-  ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
+  width = bounds.width;
+  height = bounds.height;
+  canvas.width = Math.round(width * dpr);
+  canvas.height = Math.round(height * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   render();
 }
 
@@ -61,20 +50,10 @@ function selectView(id) {
   byId({ intro: 'start', play: 'jump', paused: 'resume', finish: 'replay' }[id]).focus({ preventScroll: true });
 }
 
-function backdrop(index) {
-  const image = byId('backdrop');
-  if (!photos.length) return;
-  image.src = photos[index % photos.length];
-  image.hidden = false;
-  const glimpse = byId('glimpse');
-  glimpse.src = image.getAttribute('src');
-  glimpse.hidden = false;
-}
-
 function showPhoto() {
-  const image = byId('photo');
   byId('album').hidden = photos.length === 0;
   if (!photos.length) return;
+  const image = byId('photo');
   image.src = photos[photoIndex];
   image.alt = `Memory ${photoIndex + 1} with Riyana`;
   image.hidden = false;
@@ -88,14 +67,10 @@ function movePhoto(direction) {
 }
 
 function start() {
-  elapsed = distance = jumpHeight = velocity = hearts = flash = spawnCount = 0;
+  elapsed = travel = wall = angle = jumpTime = falling = 0;
   messageIndex = -1;
-  nextSpawn = 2;
-  objects = [{ x: playerX() + 185, lift: 24, kind: 'heart' }];
-  byId('hearts').textContent = '♡ 0';
   byId('progress').value = 0;
   byId('message').textContent = messages[0];
-  backdrop(0);
   selectView('play');
 }
 
@@ -106,12 +81,18 @@ function finish() {
 }
 
 function jump() {
-  if (view !== 'play' || jumpHeight > 0) return;
-  velocity = 400;
-  jumpHeight = .1;
+  if (view === 'play' && !jumpTime && !falling) jumpTime = 1.1;
+}
+
+function turn(direction) {
+  if (view === 'play' && !falling) wall += direction;
 }
 
 function update(dt) {
+  if (view === 'intro') {
+    if (!reducedMotion.matches) travel += dt * 98;
+    return;
+  }
   if (view !== 'play') return;
   elapsed += dt;
   if (elapsed >= finishTime) {
@@ -119,116 +100,63 @@ function update(dt) {
     return;
   }
 
-  flash = Math.max(0, flash - dt);
-  const speed = 172 + elapsed * 1.2;
-  distance += speed * dt;
-  if (elapsed >= nextSpawn) {
-    const flower = spawnCount % 3 === 0;
-    objects.push({ x: width + 30, lift: flower ? 0 : (spawnCount % 3 === 1 ? 91 : 24), kind: flower ? 'flower' : 'heart' });
-    spawnCount += 1;
-    nextSpawn += 1.25;
-  }
-
-  if (jumpHeight > 0) {
-    velocity -= 900 * dt;
-    jumpHeight = Math.max(0, jumpHeight + velocity * dt);
-  }
-
-  for (const object of objects) {
-    object.x -= speed * dt;
-    if (object.hit || Math.abs(object.x - playerX()) > 20) continue;
-    if (object.kind === 'heart' && Math.abs(object.lift - jumpHeight - 23) < 27) {
-      object.hit = true;
-      hearts += 1;
-      byId('hearts').textContent = `♡ ${hearts}`;
-      backdrop(hearts);
-    } else if (object.kind === 'flower' && jumpHeight < 28) {
-      object.hit = true;
-      flash = .35;
+  travel += dt * (290 + elapsed * 1.5);
+  const target = wall * Math.PI / 2;
+  angle = reducedMotion.matches ? target : angle + (target - angle) * Math.min(1, dt * 8);
+  jumpTime = Math.max(0, jumpTime - dt);
+  const playerDepth = Math.min(width, height) * .91 * 280 / (height * (playerPosition - .5)) - 115;
+  const row = Math.floor((travel + playerDepth) / panelDepth);
+  const currentWall = ((wall % 4) + 4) % 4;
+  const offset = (travel + playerDepth) % panelDepth;
+  if (falling) {
+    falling += dt * 2.6;
+    if (falling >= 1) {
+      wall += 1;
+      falling = 0;
     }
+  } else if (gapWall(row) === currentWall && offset > 27 && offset < panelDepth - 12 && !jumpTime) {
+    falling = dt;
   }
-  objects = objects.filter(object => !object.hit && object.x > -35);
 
-  const index = Math.min(messages.length - 1, Math.floor(elapsed / 6));
+  const index = Math.min(messages.length - 1, Math.floor(elapsed / 7));
   if (index !== messageIndex) {
     messageIndex = index;
     byId('message').textContent = messages[index];
-    if (!hearts) backdrop(index);
   }
   byId('progress').value = elapsed;
 }
 
-function dot(x, y, radius, color) {
-  ctx.beginPath();
-  ctx.arc(x, y, radius, 0, Math.PI * 2);
-  ctx.fillStyle = color;
-  ctx.fill();
-}
-
-function heart(x, y, size, color) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(size, size);
-  ctx.beginPath();
-  ctx.moveTo(0, .48);
-  ctx.bezierCurveTo(-1.2, -.24, -.53, -.89, 0, -.39);
-  ctx.bezierCurveTo(.53, -.89, 1.2, -.24, 0, .48);
-  ctx.fillStyle = color;
-  ctx.fill();
-  ctx.restore();
-}
-
 function render() {
-  ctx.clearRect(0, 0, width, height);
-  for (const star of stars) {
-    const x = (star.x * width - (reduceMotion.matches ? 0 : distance * .022) % width + width) % width;
-    dot(x, star.y * floor, star.radius, '#ffe6d099');
-  }
+  if (!width || !height || view === 'finish') return;
+  drawTunnel(ctx, width, height, {
+    travel, angle, images, playing: view !== 'intro', falling: reducedMotion.matches ? 0 : falling,
+  });
   if (view !== 'play' && view !== 'paused') return;
 
-  ctx.fillStyle = '#1f132c';
-  ctx.fillRect(0, floor, width, height - floor);
-  ctx.fillStyle = '#ef9ab1';
-  ctx.fillRect(0, floor, width, 2);
-  ctx.fillStyle = '#71445e';
-  for (let x = -(distance % 92); x < width; x += 92) ctx.fillRect(x, floor + 12, 33, 1);
-
-  for (const object of objects) {
-    if (object.kind === 'heart') {
-      heart(object.x, floor - object.lift, 17, '#ffc1ce');
-      continue;
-    }
-    ctx.fillStyle = '#88ac91';
-    ctx.fillRect(object.x - 1, floor - 28, 3, 28);
-    dot(object.x - 6, floor - 12, 4, '#88ac91');
-    for (let i = 0; i < 6; i++) {
-      const angle = i * Math.PI / 3;
-      dot(object.x + 7 * Math.cos(angle), floor - 29 + 7 * Math.sin(angle), 5, '#df7da8');
-    }
-    dot(object.x, floor - 29, 4, '#ffe0a9');
-  }
-
-  const x = playerX();
-  const y = floor - jumpHeight;
-  const stride = jumpHeight || reduceMotion.matches ? 3 : Math.sin(distance / 15) * 9;
-  ctx.lineWidth = 4;
-  ctx.lineCap = 'round';
+  const x = width / 2;
+  const lift = Math.sin(Math.PI * jumpTime / 1.1) * height * .16;
+  const y = height * playerPosition - lift + falling * height * .26;
+  const stride = jumpTime || reducedMotion.matches ? 0 : Math.sin(travel / 19) * 4;
   ctx.strokeStyle = '#fff1e5';
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(x - 3, y - 16);
-  ctx.lineTo(x - 6 - stride, y - 3);
-  ctx.moveTo(x + 3, y - 16);
-  ctx.lineTo(x + 6 + stride, y - 3);
+  ctx.moveTo(x - 3, y - 11);
+  ctx.lineTo(x - 6, y - 1 + stride);
+  ctx.moveTo(x + 3, y - 11);
+  ctx.lineTo(x + 6, y - 1 - stride);
   ctx.stroke();
-  ctx.save();
-  ctx.translate(x, y - 36);
-  ctx.rotate(.12);
-  ctx.fillStyle = flash ? '#fff1e5' : '#ff93b5';
-  ctx.fillRect(-9, 0, 18, 23);
-  ctx.restore();
-  dot(x + 4, y - 42, 8, '#fff1e5');
-  dot(x + 8, y - 43, 1.2, '#4b2745');
-  heart(x - 17, y - 37, 7, '#ffbed0');
+  ctx.shadowColor = '#ff8eb5';
+  ctx.shadowBlur = 13;
+  ctx.fillStyle = '#ff9eba';
+  ctx.beginPath();
+  ctx.roundRect(x - 8, y - 24, 16, 15, 5);
+  ctx.fill();
+  ctx.fillStyle = '#fff1e5';
+  ctx.beginPath();
+  ctx.arc(x, y - 27, 6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
 }
 
 byId('start').onclick = start;
@@ -239,6 +167,8 @@ byId('pause').onclick = () => selectView('paused');
 byId('resume').onclick = () => selectView('play');
 byId('prev').onclick = () => movePhoto(-1);
 byId('next').onclick = () => movePhoto(1);
+byId('left').onclick = () => turn(-1);
+byId('right').onclick = () => turn(1);
 byId('jump').onclick = jump;
 byId('play').addEventListener('pointerdown', event => {
   if (!event.target.closest('button')) jump();
@@ -249,18 +179,23 @@ window.addEventListener('keydown', event => {
   }
   if (view !== 'play') return;
   if (event.code === 'Escape') selectView('paused');
-  if ((event.code === 'Space' && !event.target.closest('button')) || event.code === 'ArrowUp') {
-    event.preventDefault();
-    jump();
-  }
+  if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'Space'].includes(event.code)) return;
+  event.preventDefault();
+  if (event.repeat) return;
+  if (event.code === 'ArrowLeft') turn(-1);
+  if (event.code === 'ArrowRight') turn(1);
+  if (event.code === 'ArrowUp' || event.code === 'Space') jump();
 });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && view === 'play') selectView('paused');
 });
-
 photosReady.then(result => {
   photos = result;
-  backdrop(0);
+  images = photos.map(url => {
+    const image = new Image();
+    image.src = url;
+    return image;
+  });
   if (view === 'finish') showPhoto();
 });
 window.addEventListener('resize', resize);
