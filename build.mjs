@@ -20,16 +20,17 @@ await mkdir('dist/memories', { recursive: true });
 const urls = await Promise.all(photos.map(async (name, index) => {
   const url = `memories/${index + 1}.webp`;
   await sharp(name).rotate().resize({
-    width: 1200,
-    height: 1200,
+    width: 1800,
+    height: 1800,
     fit: 'inside',
     withoutEnlargement: true,
-  }).webp({ quality: 83 }).toFile(`dist/${url}`);
+  }).webp({ quality: 91 }).toFile(`dist/${url}`);
   return url;
 }));
 
 await writeFile('dist/memories.json', JSON.stringify(urls));
 await Promise.all([
+  copyFile('src/runner.webp', 'dist/runner.webp'),
   copyFile('src/index.html', 'dist/index.html'),
   copyFile('src/style.css', 'dist/style.css'),
   copyFile('node_modules/kontra/LICENSE', 'dist/KONTRA-LICENSE.txt'),

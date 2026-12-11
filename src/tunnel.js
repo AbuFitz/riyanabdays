@@ -1,125 +1,77 @@
-export const panelDepth = 260;
-const walls = [
-  [[-1, 1], [1, 1]],
-  [[1, 1], [1, -1]],
-  [[1, -1], [-1, -1]],
-  [[-1, -1], [-1, 1]],
+export const panelDepth = 390;
+export const sectorLength = 10;
+export const courseRows = sectorLength * 3;
+export const runnerDepth = 365;
+
+const offsets = [-145, 116, -95, 140, -110, 85];
+const faces = [
+  { x: 0, y: 350, angle: 'rotateX(90deg)', horizontal: true },
+  { x: 600, y: 0, angle: 'rotateY(-90deg)', horizontal: false },
+  { x: 0, y: -350, angle: 'rotateX(-90deg)', horizontal: true },
+  { x: -600, y: 0, angle: 'rotateY(90deg)', horizontal: false },
 ];
-const mix = (a, b, t) => a + (b - a) * t;
 
-export function gapWall(row) {
-  if (row < 3 || row % 3 !== 0) return -1;
-  return Math.floor(row / 3 - 1) % 4;
+export function gapWalls(row) {
+  const sector = Math.floor(row / sectorLength);
+  const section = row % sectorLength;
+  if (![3, 5, 7, 9].includes(section) || row >= courseRows) return [];
+  const wall = (sector + Math.floor((section - 3) / 2)) % 4;
+  if (sector === 0 || section === 3) return [wall];
+  return [wall, (wall + (sector === 1 ? 1 : 2)) % 4];
 }
 
-function polygon(ctx, points) {
-  ctx.beginPath();
-  ctx.moveTo(...points[0]);
-  for (const point of points.slice(1)) ctx.lineTo(...point);
-  ctx.closePath();
+const world = document.getElementById('world');
+const depthRows = 15;
+let photos = [];
+const rows = Array.from({ length: depthRows }, () => {
+  const element = document.createElement('div');
+  element.className = 'depth-row';
+  const panels = faces.map(face => {
+    const tile = document.createElement('div');
+    const image = document.createElement('img');
+    const base = `translate3d(${face.x}px,${face.y}px,0)`;
+    tile.className = `tile ${face.horizontal ? 'wide' : 'side'}`;
+    tile.style.transform = `${base} ${face.angle}`;
+    image.className = 'tunnel-photo';
+    image.alt = '';
+    image.decoding = 'async';
+    element.append(tile, image);
+    return { tile, image, face, base };
+  });
+  world.append(element);
+  return { element, panels, key: '' };
+});
+
+export function loadImages(urls) {
+  photos = urls;
+  for (const row of rows) row.key = '';
 }
 
-function imageTriangle(ctx, image, a, b, c, u, v, w) {
-  const du = v[0] - u[0], dv = v[1] - u[1];
-  const eu = w[0] - u[0], ev = w[1] - u[1];
-  const det = du * ev - eu * dv;
-  const xx = ((b[0] - a[0]) * ev - (c[0] - a[0]) * dv) / det;
-  const xy = ((b[1] - a[1]) * ev - (c[1] - a[1]) * dv) / det;
-  const yx = ((c[0] - a[0]) * du - (b[0] - a[0]) * eu) / det;
-  const yy = ((c[1] - a[1]) * du - (b[1] - a[1]) * eu) / det;
-  ctx.save();
-  polygon(ctx, [a, b, c]);
-  ctx.clip();
-  ctx.transform(xx, xy, yx, yy, a[0] - xx * u[0] - yx * u[1], a[1] - xy * u[0] - yy * u[1]);
-  ctx.drawImage(image, 0, 0);
-  ctx.restore();
-}
-
-function photoPanel(ctx, image, project, left, right, front, back, wall) {
-  const orientation = [
-    (across, depth) => [across, depth],
-    (across, depth) => [depth, 1 - across],
-    (across, depth) => [1 - across, 1 - depth],
-    (across, depth) => [1 - depth, across],
-  ][wall];
-  const source = (across, depth) => {
-    const [u, v] = orientation(across, depth);
-    return [u * image.naturalWidth, v * image.naturalHeight];
-  };
-  const strips = front < 360 ? 9 : front < 850 ? 4 : 2;
-  for (let i = 0; i < strips; i++) {
-    const t0 = i / strips, t1 = (i + 1) / strips;
-    const z0 = mix(back, front, t0), z1 = mix(back, front, t1);
-    const a = project(left, z0), b = project(right, z0);
-    const c = project(right, z1), d = project(left, z1);
-    const u = source(0, t0), v = source(1, t0);
-    const w = source(1, t1), q = source(0, t1);
-    imageTriangle(ctx, image, a, b, c, u, v, w);
-    imageTriangle(ctx, image, a, c, d, u, w, q);
-  }
-}
-
-export function drawTunnel(ctx, width, height, { travel, angle, images, playing, falling }) {
-  const cx = width / 2;
-  const cy = height / 2 + falling * height * .14;
-  const radius = Math.min(width, height) * .91;
-  const rotCos = Math.cos(angle), rotSin = Math.sin(angle);
-  const firstRow = Math.floor(travel / panelDepth);
-  ctx.fillStyle = '#090912';
-  ctx.fillRect(0, 0, width, height);
-  for (let row = firstRow + 13; row >= firstRow; row--) {
-    const near = Math.max(12, row * panelDepth - travel);
-    const far = (row + 1) * panelDepth - travel;
-    if (far <= near) continue;
-    const glow = Math.max(.08, 1 - (near / 3500));
-    walls.forEach(([a, b], wall) => {
-      function project(t, z) {
-        const perspective = radius * 280 / (z + 115);
-        const x = mix(a[0], b[0], t);
-        const y = mix(a[1], b[1], t);
-        return [cx + (x * rotCos - y * rotSin) * perspective, cy + (x * rotSin + y * rotCos) * perspective];
-      }
-
-      const gap = playing && gapWall(row) === wall;
-      const front = gap ? Math.max(near, row * panelDepth - travel + 48) : near;
-      if (!gap || front >= far) {
-        polygon(ctx, [project(0, near), project(1, near), project(1, far), project(0, far)]);
-        ctx.fillStyle = wall % 2 ? '#151220' : '#191423';
-        ctx.fill();
-        ctx.strokeStyle = `rgba(241,174,210,${glow * .34})`;
-        ctx.lineWidth = .8;
-        ctx.stroke();
-        for (const lane of [1 / 3, 2 / 3]) {
-          ctx.beginPath();
-          ctx.moveTo(...project(lane, near));
-          ctx.lineTo(...project(lane, far));
-          ctx.stroke();
-        }
-      } else {
-        ctx.strokeStyle = `rgba(255,145,177,${glow * .85})`;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(...project(0, near));
-        ctx.lineTo(...project(1, near));
-        ctx.moveTo(...project(0, far));
-        ctx.lineTo(...project(1, far));
-        ctx.stroke();
-      }
-      if (gap || !images.length || row > firstRow + 10) return;
-      const image = images[(row * 4 + wall) % images.length];
-      const cardNear = row * panelDepth - travel + 22;
-      const cardFar = far - 22;
-      if (!image?.naturalWidth || cardNear < 12) return;
-      const spread = wall % 2 ? .37 : image.naturalWidth > image.naturalHeight ? .37 : .26;
-      ctx.globalAlpha = glow * .94;
-      photoPanel(ctx, image, project, .5 - spread, .5 + spread, cardNear, cardFar, wall);
-      ctx.globalAlpha = 1;
+export function renderTunnel({ travel, angle, scale, swayX, swayY, playing }) {
+  world.style.transform = `rotateX(${swayY}deg) rotateY(${swayX}deg) rotateZ(${angle}rad) scale3d(${scale},${scale},${scale})`;
+  const first = Math.max(0, Math.floor((travel - 760) / panelDepth));
+  rows.forEach(({ element, panels, key }, slot) => {
+    const row = first + slot;
+    const z = travel - (row + .5) * panelDepth;
+    element.style.transform = `translateZ(${z}px)`;
+    element.hidden = z * scale > 850 || (playing && row >= courseRows);
+    const nextKey = `${row}:${playing}`;
+    if (key === nextKey) return;
+    rows[slot].key = nextKey;
+    const gaps = playing ? gapWalls(row) : [];
+    panels.forEach(({ tile, image, face, base }, wall) => {
+      tile.classList.toggle('gap', gaps.includes(wall));
+      tile.classList.toggle('finish-tile', playing && row === courseRows - 1);
+      image.hidden = gaps.includes(wall) || !photos.length;
+      if (image.hidden) return;
+      image.src = photos[(row * 3 + wall * 2) % photos.length];
+      const offset = offsets[(row + wall) % offsets.length];
+      const position = face.horizontal
+        ? `translate3d(${offset}px,${face.y > 0 ? -2 : 2}px,0)`
+        : `translate3d(${face.x > 0 ? -2 : 2}px,${offset * .68}px,0)`;
+      image.style.transform = `${base} ${position} ${face.angle}`;
+      image.style.width = `${face.horizontal ? 350 + ((row + wall) % 3) * 42 : 315}px`;
+      image.style.height = `${face.horizontal ? 305 : 305 + ((row + wall) % 3) * 50}px`;
     });
-  }
-  const veil = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(width, height) * .55);
-  veil.addColorStop(0, '#090912a8');
-  veil.addColorStop(.32, '#09091222');
-  veil.addColorStop(1, '#09091228');
-  ctx.fillStyle = veil;
-  ctx.fillRect(0, 0, width, height);
+  });
 }

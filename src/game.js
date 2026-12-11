@@ -1,184 +1,201 @@
 import { GameLoop } from 'kontra';
-import { drawTunnel, gapWall, panelDepth } from './tunnel.js';
+import { courseRows, gapWalls, loadImages, panelDepth, renderTunnel, runnerDepth, sectorLength } from './tunnel.js';
+import './words.js';
 
 const byId = id => document.getElementById(id);
-const canvas = byId('track');
-const ctx = canvas.getContext('2d');
+const stage = byId('stage');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const messages = [
   'Happy 20th birthday, Riyana.',
-  'I still think about that day by the sea.',
+  'I keep coming back to that day by the sea.',
   'That smile gets me every time.',
   'I love the little moments with you.',
-  'Here’s to more days worth taking pictures of.',
-  'One last thing before you go…',
+  'Here’s to more days like these.',
 ];
-const finishTime = 42;
-const playerPosition = .88;
-const photosReady = fetch('memories.json')
-  .then(response => response.ok ? response.json() : [])
-  .catch(() => []);
+const avatar = document.createElement('div');
+avatar.id = 'avatar';
+avatar.innerHTML = '<img class="body" src="runner.webp" alt=""><img class="scarf" src="runner.webp" alt="">';
+stage.after(avatar);
 
-let view = 'intro';
-let width = 0;
-let height = 0;
-let elapsed = 0;
+const screens = ['home', 'gallery', 'ready', 'play', 'result', 'puzzle', 'note'];
+let view = 'home';
+let resultMode = '';
+let galleryTravel = 0;
+let galleryPaused = reducedMotion.matches;
 let travel = 0;
 let wall = 0;
 let angle = 0;
 let jumpTime = 0;
-let falling = 0;
-let photos = [];
-let images = [];
-let photoIndex = 0;
-let messageIndex = -1;
+let fall = 0;
+let lives = 3;
+let checkpoint = 0;
+let hoverX = 0;
+let hoverY = 0;
+let scale = 1;
+let perspective = 1100;
+let height = 0;
+let galleryIndex = -1;
+let notice = 0;
+const jumpDuration = 1.04;
 
 function resize() {
-  const bounds = canvas.getBoundingClientRect();
-  const dpr = Math.min(devicePixelRatio, 2);
-  width = bounds.width;
-  height = bounds.height;
-  canvas.width = Math.round(width * dpr);
-  canvas.height = Math.round(height * dpr);
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  render();
+  const { width, height: screenHeight } = document.querySelector('main').getBoundingClientRect();
+  height = screenHeight;
+  scale = Math.max(.33, Math.max(width / 1200, height / 700) * 1.07);
+  perspective = Math.max(840, Math.min(1580, width * 1.2));
+  stage.style.perspective = `${perspective}px`;
 }
 
-function selectView(id) {
+function open(id) {
   view = id;
-  for (const name of ['intro', 'play', 'paused', 'finish']) byId(name).hidden = name !== id;
-  byId({ intro: 'start', play: 'jump', paused: 'resume', finish: 'replay' }[id]).focus({ preventScroll: true });
+  for (const screen of screens) byId(screen).hidden = id !== screen;
+  const hasStage = id === 'gallery' || id === 'play';
+  stage.hidden = !hasStage;
+  avatar.hidden = id !== 'play';
+  if (id === 'gallery') updateGalleryButton();
+  const section = byId(id);
+  section.scrollTop = 0;
+  section.querySelector('button')?.focus({ preventScroll: true });
 }
 
-function showPhoto() {
-  byId('album').hidden = photos.length === 0;
-  if (!photos.length) return;
-  const image = byId('photo');
-  image.src = photos[photoIndex];
-  image.alt = `Memory ${photoIndex + 1} with Riyana`;
-  image.hidden = false;
-  byId('photo-number').textContent = `${photoIndex + 1} / ${photos.length}`;
-}
-
-function movePhoto(direction) {
-  if (!photos.length) return;
-  photoIndex = (photoIndex + direction + photos.length) % photos.length;
-  showPhoto();
+function restartSector() {
+  travel = checkpoint * sectorLength * panelDepth;
+  wall = angle = jumpTime = fall = 0;
 }
 
 function start() {
-  elapsed = travel = wall = angle = jumpTime = falling = 0;
-  messageIndex = -1;
-  byId('progress').value = 0;
-  byId('message').textContent = messages[0];
-  selectView('play');
+  checkpoint = 0;
+  lives = 3;
+  restartSector();
+  byId('run-notice').textContent = 'Sector 1';
+  notice = 1.1;
+  updateHud();
+  open('play');
 }
 
-function finish() {
-  photoIndex = 0;
-  showPhoto();
-  selectView('finish');
+function updateHud() {
+  byId('sector').textContent = `Sector ${checkpoint + 1} / 3`;
+  byId('progress').value = Math.min(1, (travel + runnerDepth) / (courseRows * panelDepth));
+  byId('lives').textContent = `${lives} ${lives === 1 ? 'life' : 'lives'}`;
 }
 
-function jump() {
-  if (view === 'play' && !jumpTime && !falling) jumpTime = 1.1;
+function showResult(mode) {
+  resultMode = mode;
+  const copy = {
+    pause: ['Taking a breather?', 'Your place is saved while the game is paused.', 'Keep going →'],
+    retry: ['One more run?', 'You used all three lives. Start again from the first sector.', 'Try again →'],
+    win: ['You made it, Riyana.', 'All three sectors cleared. There’s a little note waiting for you.', 'Read your note ♡'],
+  };
+  const [title, body, action] = copy[mode];
+  byId('result-title').textContent = title;
+  byId('result-copy').textContent = body;
+  byId('result-action').textContent = action;
+  byId('replay').hidden = mode !== 'win';
+  open('result');
 }
 
 function turn(direction) {
-  if (view === 'play' && !falling) wall += direction;
+  if (view === 'play' && !fall) wall += direction;
+}
+
+function jump() {
+  if (view === 'play' && !jumpTime && !fall) jumpTime = jumpDuration;
+}
+
+function updateGalleryButton() {
+  const button = byId('gallery-pause');
+  button.textContent = galleryPaused ? 'Play' : 'Pause';
+  button.setAttribute('aria-pressed', String(galleryPaused));
 }
 
 function update(dt) {
-  if (view === 'intro') {
-    if (!reducedMotion.matches) travel += dt * 98;
-    return;
+  if (view === 'gallery') {
+    if (!galleryPaused) galleryTravel += dt * 135;
+    const index = Math.floor(galleryTravel / 900) % messages.length;
+    if (index !== galleryIndex) {
+      galleryIndex = index;
+      byId('gallery-message').textContent = messages[index];
+    }
   }
   if (view !== 'play') return;
-  elapsed += dt;
-  if (elapsed >= finishTime) {
-    finish();
+  const target = wall * Math.PI / 2;
+  angle = reducedMotion.matches ? target : angle + (target - angle) * Math.min(1, dt * 11);
+  if (fall) {
+    fall += dt;
+    if (fall >= .52) {
+      lives -= 1;
+      if (!lives) return showResult('retry');
+      restartSector();
+      byId('run-notice').textContent = 'Back at the checkpoint';
+      notice = 1.4;
+      updateHud();
+    }
     return;
   }
 
-  travel += dt * (290 + elapsed * 1.5);
-  const target = wall * Math.PI / 2;
-  angle = reducedMotion.matches ? target : angle + (target - angle) * Math.min(1, dt * 8);
+  travel += dt * (460 + checkpoint * 32);
   jumpTime = Math.max(0, jumpTime - dt);
-  const playerDepth = Math.min(width, height) * .91 * 280 / (height * (playerPosition - .5)) - 115;
-  const row = Math.floor((travel + playerDepth) / panelDepth);
-  const currentWall = ((wall % 4) + 4) % 4;
-  const offset = (travel + playerDepth) % panelDepth;
-  if (falling) {
-    falling += dt * 2.6;
-    if (falling >= 1) {
-      wall += 1;
-      falling = 0;
-    }
-  } else if (gapWall(row) === currentWall && offset > 27 && offset < panelDepth - 12 && !jumpTime) {
-    falling = dt;
+  const position = travel + runnerDepth;
+  const row = Math.floor(position / panelDepth);
+  if (row >= courseRows) return showResult('win');
+  const nextSector = Math.floor(row / sectorLength);
+  if (nextSector > checkpoint) {
+    checkpoint = nextSector;
+    byId('run-notice').textContent = `Checkpoint · Sector ${checkpoint + 1}`;
+    notice = 1.25;
   }
 
-  const index = Math.min(messages.length - 1, Math.floor(elapsed / 7));
-  if (index !== messageIndex) {
-    messageIndex = index;
-    byId('message').textContent = messages[index];
+  if (gapWalls(row).includes((wall % 4 + 4) % 4) && !jumpTime) fall = dt;
+  if (notice > 0) {
+    notice -= dt;
+    if (notice <= 0) byId('run-notice').textContent = '';
   }
-  byId('progress').value = elapsed;
+  updateHud();
 }
 
 function render() {
-  if (!width || !height || view === 'finish') return;
-  drawTunnel(ctx, width, height, {
-    travel, angle, images, playing: view !== 'intro', falling: reducedMotion.matches ? 0 : falling,
+  if (view !== 'play' && view !== 'gallery') return;
+  const playing = view === 'play';
+  renderTunnel({
+    travel: playing ? travel : galleryTravel, angle: playing ? angle : 0,
+    scale: playing ? Math.min(scale, height / 780) : scale,
+    swayX: playing || reducedMotion.matches ? 0 : hoverX,
+    swayY: playing || reducedMotion.matches ? 0 : hoverY,
+    playing,
   });
-  if (view !== 'play' && view !== 'paused') return;
-
-  const x = width / 2;
-  const lift = Math.sin(Math.PI * jumpTime / 1.1) * height * .16;
-  const y = height * playerPosition - lift + falling * height * .26;
-  const stride = jumpTime || reducedMotion.matches ? 0 : Math.sin(travel / 19) * 4;
-  ctx.strokeStyle = '#fff1e5';
-  ctx.lineWidth = 3;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(x - 3, y - 11);
-  ctx.lineTo(x - 6, y - 1 + stride);
-  ctx.moveTo(x + 3, y - 11);
-  ctx.lineTo(x + 6, y - 1 - stride);
-  ctx.stroke();
-  ctx.shadowColor = '#ff8eb5';
-  ctx.shadowBlur = 13;
-  ctx.fillStyle = '#ff9eba';
-  ctx.beginPath();
-  ctx.roundRect(x - 8, y - 24, 16, 15, 5);
-  ctx.fill();
-  ctx.fillStyle = '#fff1e5';
-  ctx.beginPath();
-  ctx.arc(x, y - 27, 6, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.shadowBlur = 0;
+  if (playing) {
+    const runnerScale = Math.min(scale, height / 780);
+    const turnPhase = Math.abs(Math.sin(angle * 2));
+    const baseline = height / 2 + 350 * runnerScale * perspective / (perspective + runnerDepth * runnerScale);
+    const lift = Math.sin(Math.PI * jumpTime / jumpDuration) * height * .24;
+    avatar.style.top = `${baseline - lift + fall * height * .8}px`;
+    avatar.style.opacity = String(1 - fall);
+    avatar.style.setProperty('--lean', `${turnPhase * -9}deg`);
+    avatar.classList.toggle('airborne', jumpTime > 0 || fall > 0);
+  }
 }
 
+for (const button of document.querySelectorAll('[data-open]')) button.onclick = () => open(button.dataset.open);
 byId('start').onclick = start;
-byId('gift').onclick = finish;
-byId('skip').onclick = finish;
 byId('replay').onclick = start;
-byId('pause').onclick = () => selectView('paused');
-byId('resume').onclick = () => selectView('play');
-byId('prev').onclick = () => movePhoto(-1);
-byId('next').onclick = () => movePhoto(1);
+byId('pause').onclick = () => showResult('pause');
+byId('result-action').onclick = () => {
+  if (resultMode === 'pause') open('play');
+  else if (resultMode === 'retry') start();
+  else open('note');
+};
+byId('gallery-pause').onclick = () => { galleryPaused = !galleryPaused; updateGalleryButton(); };
 byId('left').onclick = () => turn(-1);
 byId('right').onclick = () => turn(1);
 byId('jump').onclick = jump;
-byId('play').addEventListener('pointerdown', event => {
-  if (!event.target.closest('button')) jump();
+byId('gallery').addEventListener('pointermove', event => {
+  if (event.pointerType !== 'mouse') return;
+  hoverX = (event.clientX / innerWidth - .5) * 4;
+  hoverY = (.5 - event.clientY / innerHeight) * 4;
 });
 window.addEventListener('keydown', event => {
-  if (view === 'finish' && ['ArrowLeft', 'ArrowRight'].includes(event.code)) {
-    movePhoto(event.code === 'ArrowRight' ? 1 : -1);
-  }
   if (view !== 'play') return;
-  if (event.code === 'Escape') selectView('paused');
+  if (event.code === 'Escape') showResult('pause');
   if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'Space'].includes(event.code)) return;
   event.preventDefault();
   if (event.repeat) return;
@@ -187,17 +204,14 @@ window.addEventListener('keydown', event => {
   if (event.code === 'ArrowUp' || event.code === 'Space') jump();
 });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && view === 'play') selectView('paused');
+  if (document.hidden && view === 'play') showResult('pause');
 });
-photosReady.then(result => {
-  photos = result;
-  images = photos.map(url => {
-    const image = new Image();
-    image.src = url;
-    return image;
-  });
-  if (view === 'finish') showPhoto();
-});
+fetch('memories.json').then(response => response.json()).then(photos => {
+  loadImages(photos);
+  byId('note-photo').src = photos[1];
+  document.querySelector('.memories').style.setProperty('--cover', `url(${photos[0]})`);
+}).catch(console.error);
 window.addEventListener('resize', resize);
 resize();
-GameLoop({ update, render, context: ctx, clearCanvas: false }).start();
+open('home');
+GameLoop({ update, render, context: null, clearCanvas: false }).start();
