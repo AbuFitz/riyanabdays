@@ -92,16 +92,24 @@
     <button class="corner quiet" data-open="home">← Menu</button>
     <div class="puzzle-heading"><h2>Our little crossword</h2></div>
     <div class="puzzle-layout">
-      <div id="crossword" aria-label="Crossword grid"></div>
+      <div id="crossword" role="group" aria-label="Crossword grid"></div>
       <div class="clues">
-        <div id="clue-buttons" aria-label="Clues"></div>
+        <div class="clue-strip">
+          <button id="prev-clue" type="button" aria-label="Previous clue">‹</button>
+          <div>
+            <p id="clue-meta"></p>
+            <label for="guess" id="clue" aria-live="polite"></label>
+          </div>
+          <button id="next-clue" type="button" aria-label="Next clue">›</button>
+        </div>
         <form id="guess-form">
-          <label for="guess" id="clue"></label>
-          <div class="answer-row"><input id="guess" autocomplete="off" autocapitalize="characters" spellcheck="false" required><button class="primary" type="submit">Check</button></div>
+          <div class="answer-row"><input id="guess" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done" required><button class="primary" type="submit">Check</button></div>
         </form>
-        <button id="hint-button" class="quiet">Show a hint</button>
-        <p id="word-status" role="status"></p>
-        <button id="puzzle-done" class="primary" data-open="note" hidden>Read your note →</button>
+        <div class="puzzle-feedback">
+          <button id="hint-button" class="quiet" type="button">Hint</button>
+          <p id="word-status" role="status"></p>
+          <button id="puzzle-done" class="primary" data-open="note" hidden>Read your note →</button>
+        </div>
       </div>
     </div>
   </section>
@@ -117,6 +125,15 @@
     </article>
     <figure><img id="note-photo" alt="Abukar and Riyana together by the sea"></figure>
   </section>
+  <dialog id="win-screen" aria-labelledby="win-title" aria-describedby="win-line">
+    <canvas id="win-confetti" aria-hidden="true"></canvas>
+    <div class="win-copy">
+      <p id="win-kicker"></p>
+      <h2 id="win-title">ayy… you win…</h2>
+      <p id="win-line">a lifetime of Abubakr and his annoying ass</p>
+      <button id="win-continue" class="primary" autofocus>Continue</button>
+    </div>
+  </dialog>
 </main>
 <script type="module" src="game.js"></script>
 </body>

@@ -1,3 +1,5 @@
+import { celebrate } from './celebration.js';
+
 const entries = [
   {
     number: 1, answer: 'BLUE', row: 0, column: 1, direction: 'Down',
@@ -27,12 +29,13 @@ const entries = [
 
 const byId = id => document.getElementById(id);
 const grid = byId('crossword');
-const buttons = byId('clue-buttons');
+const clueMeta = byId('clue-meta');
 const input = byId('guess');
 const status = byId('word-status');
 const cells = new Map();
 const solved = new Set();
 let current = 0;
+let activeKey;
 
 const coordinates = (entry, index) => [
   entry.row + (entry.direction === 'Down' ? index : 0),
@@ -54,64 +57,70 @@ function checkAnswer(entry, value) {
   return null;
 }
 
+const keyAt = (entry, index) => coordinates(entry, index).join(',');
+
 entries.forEach((entry, index) => {
-  entry.answer.split('').forEach((_, i) => {
-    const [row, column] = coordinates(entry, i);
-    const key = `${row},${column}`;
+  entry.keys = Array.from(entry.answer, (_, i) => keyAt(entry, i));
+  entry.keys.forEach((key, i) => {
     if (!cells.has(key)) {
-      const cell = document.createElement('div');
+      const [row, column] = coordinates(entry, i);
+      const cell = document.createElement('button');
+      cell.type = 'button';
       cell.className = 'cell';
       cell.style.gridArea = `${row + 1} / ${column + 1}`;
-      cell.innerHTML = '<small></small><span></span>';
+      cell.innerHTML = '<small aria-hidden="true"></small><span aria-hidden="true"></span>';
+      const square = { cell, row, column, clues: [], letter: '', unused: false };
+      cells.set(key, square);
       grid.append(cell);
-      cells.set(key, cell);
+      cell.addEventListener('click', () => {
+        const { clues } = square;
+        const indexInCell = clues.indexOf(current);
+        const next = activeKey === key || indexInCell < 0
+          ? clues[(indexInCell + 1) % clues.length]
+          : current;
+        select(next, key, true);
+      });
     }
-    if (!i) cells.get(key).firstChild.textContent = entry.number;
+    const square = cells.get(key);
+    square.clues.push(index);
+    if (i === 0) square.cell.firstChild.textContent = entry.number;
   });
-  const button = document.createElement('button');
-  button.className = 'clue-button';
-  button.textContent = `${entry.number} ${entry.direction}`;
-  button.addEventListener('click', () => select(index, true));
-  buttons.append(button);
 });
 
-function select(index, focus = false) {
-  current = index;
-  const entry = entries[index];
-  for (const cell of cells.values()) cell.classList.remove('selected');
-  entry.answer.split('').forEach((_, i) => cells.get(coordinates(entry, i).join(',')).classList.add('selected'));
-  for (const [i, button] of [...buttons.children].entries()) button.setAttribute('aria-pressed', String(i === index));
-  byId('clue').textContent = entry.clue;
-  input.value = entry.solved ?? '';
-  input.readOnly = Boolean(entry.solved);
-  byId('guess-form').querySelector('button').disabled = Boolean(entry.solved);
-  if (focus) input.focus();
+function paintGrid() {
+  const entry = entries[current];
+  const preview = entry.solved ? '' : normalize(input.value).toUpperCase();
+  for (const [key, { cell, row, column, letter, unused }] of cells) {
+    const position = entry.keys.indexOf(key);
+    const draft = position >= 0 ? preview[position] : undefined;
+    cell.classList.toggle('selected', position >= 0);
+    cell.classList.toggle('is-active', activeKey === key);
+    cell.classList.toggle('preview', Boolean(draft && !letter));
+    cell.classList.toggle('unused', unused);
+    cell.lastChild.textContent = letter || (unused ? '–' : draft ?? '');
+    cell.setAttribute('aria-label', `Row ${row + 1}, column ${column + 1}${letter ? `, ${letter}` : unused ? ', unused' : ''}`);
+  }
 }
 
-function confetti() {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const colors = ['#9ac9ff', '#527cff', '#fff5dc', '#ff8fbc', '#ffe16f', '#86eac1'];
-  const burst = document.createElement('div');
-  burst.className = 'confetti';
-  burst.setAttribute('aria-hidden', 'true');
-  for (let i = 0; i < 128; i++) {
-    const piece = document.createElement('i');
-    const drift = Math.random() * 240 - 120;
-    const width = 4 + Math.random() * 7;
-    piece.style.width = `${width}px`;
-    piece.style.height = `${width * (1 + Math.random() * .85)}px`;
-    piece.style.borderRadius = i % 3 === 0 ? '50%' : '1px';
-    piece.style.left = `${3 + Math.random() * 94}%`;
-    piece.style.background = colors[i % colors.length];
-    burst.append(piece);
-    piece.animate([
-      { transform: 'translate3d(0,-20px,0) rotate3d(1,1,0,0deg)', opacity: 1 },
-      { transform: `translate3d(${drift}px,108dvh,0) rotate3d(1,1,.4,${drift * 8}deg)`, opacity: .8 },
-    ], { duration: 1700 + Math.random() * 2100, delay: (i / 128) * 1800, easing: 'linear', fill: 'both' });
-  }
-  document.body.append(burst);
-  setTimeout(() => burst.remove(), 5800);
+function select(index, key, focusAnswer = false) {
+  current = index;
+  const entry = entries[index];
+  activeKey = key ?? entry.keys.find(key => !cells.get(key).letter) ?? entry.keys[0];
+  clueMeta.textContent = `${entry.number} ${entry.direction} · ${solved.size}/${entries.length} solved`;
+  byId('clue').textContent = entry.clue;
+  input.value = entry.solved ?? entry.draft ?? '';
+  input.readOnly = Boolean(entry.solved);
+  byId('guess-form').querySelector('button').disabled = Boolean(entry.solved);
+  paintGrid();
+  if (focusAnswer && !entry.solved) input.focus({ preventScroll: true });
 }
+
+byId('prev-clue').onclick = () => select((current + entries.length - 1) % entries.length);
+byId('next-clue').onclick = () => select((current + 1) % entries.length);
+input.addEventListener('input', () => {
+  entries[current].draft = input.value;
+  paintGrid();
+});
 
 byId('guess-form').addEventListener('submit', event => {
   event.preventDefault();
@@ -134,25 +143,23 @@ byId('guess-form').addEventListener('submit', event => {
     return;
   }
   entry.solved = answer;
-  entry.answer.split('').forEach((_, i) => {
-    const cell = cells.get(coordinates(entry, i).join(','));
-    cell.lastChild.textContent = answer[i] ?? '';
-    cell.hidden = i >= answer.length;
+  entry.keys.forEach((key, i) => {
+    const square = cells.get(key);
+    square.letter = answer[i] ?? square.letter;
+    square.unused = i >= answer.length;
   });
   solved.add(current);
-  buttons.children[current].classList.add('solved');
-  status.textContent = `${solved.size}/${entries.length} correct.`;
+  status.textContent = '';
   if (solved.size === entries.length) {
     select(current);
-    status.textContent = 'ayy… you win… a lifetime of Abubakr and his annoying ass';
+    status.textContent = '5/5 correct.';
     byId('hint-button').hidden = true;
     navigator.vibrate?.([65, 45, 65, 45, 140]);
     byId('puzzle-done').hidden = false;
     byId('puzzle-done').focus();
-    confetti();
+    celebrate('Crossword complete');
   } else {
-    select(entries.findIndex((_, i) => !solved.has(i)));
-    input.focus();
+    select(entries.findIndex((_, i) => !solved.has(i)), undefined, true);
   }
 });
 

@@ -24,7 +24,7 @@ const rows = Array.from({ length: depthRows }, () => {
     image.alt = '';
     image.decoding = 'async';
     element.append(tile, image);
-    return { tile, image, face, base };
+    return { image, face, base };
   });
   world.append(element);
   return { element, panels, key: '' };
@@ -35,21 +35,22 @@ export function loadImages(urls) {
   for (const row of rows) row.key = '';
 }
 
-export function renderTunnel({ travel, angle, scale, swayX, swayY }) {
-  world.style.transform = `rotateX(${swayY}deg) rotateY(${swayX}deg) rotateZ(${angle}rad) scale3d(${scale},${scale},${scale})`;
-  const first = Math.max(0, Math.floor((travel - 760) / panelDepth));
-  rows.forEach(({ element, panels, key }, slot) => {
-    const row = first + slot;
+export function renderTunnel({ travel, scale, perspective, swayX, swayY }) {
+  world.style.transform = `rotateX(${swayY}deg) rotateY(${swayX}deg) scale3d(${scale},${scale},${scale})`;
+  const recycleDepth = Math.min(950, perspective * .79 / scale);
+  const first = Math.max(0, Math.floor((travel - recycleDepth) / panelDepth));
+  for (let row = first; row < first + depthRows; row++) {
+    // A physical row stays attached to its photos until it leaves the camera.
+    const slot = rows[row % depthRows];
     const z = travel - (row + .5) * panelDepth;
-    element.style.transform = `translateZ(${z}px)`;
-    element.hidden = z * scale > 850;
-    const nextKey = row;
-    if (key === nextKey) return;
-    rows[slot].key = nextKey;
-    panels.forEach(({ tile, image, face, base }, wall) => {
+    slot.element.style.transform = `translate3d(0,0,${z}px)`;
+    if (slot.key === row) continue;
+    slot.key = row;
+    slot.panels.forEach(({ image, face, base }, wall) => {
       image.hidden = !photos.length;
       if (image.hidden) return;
-      image.src = photos[(row * 3 + wall * 2) % photos.length];
+      const url = photos[(row * 3 + wall * 2) % photos.length];
+      if (image.getAttribute('src') !== url) image.src = url;
       const offset = offsets[(row + wall) % offsets.length];
       const position = face.horizontal
         ? `translate3d(${offset}px,${face.y > 0 ? -2 : 2}px,0)`
@@ -58,5 +59,5 @@ export function renderTunnel({ travel, angle, scale, swayX, swayY }) {
       image.style.width = `${face.horizontal ? 350 + ((row + wall) % 3) * 42 : 315}px`;
       image.style.height = `${face.horizontal ? 305 : 305 + ((row + wall) % 3) * 50}px`;
     });
-  });
+  }
 }

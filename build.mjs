@@ -34,5 +34,6 @@ await Promise.all([
   copyFile('src/style.css', 'dist/style.css'),
   copyFile('node_modules/kontra/LICENSE', 'dist/KONTRA-LICENSE.txt'),
   copyFile('node_modules/three/LICENSE', 'dist/THREE-LICENSE.txt'),
+  copyFile('node_modules/canvas-confetti/LICENSE', 'dist/CONFETTI-LICENSE.txt'),
   build({ entryPoints: ['src/game.js'], bundle: true, outdir: 'dist', format: 'esm', splitting: true, minify: true }),
 ]);

@@ -3,6 +3,7 @@ import { loadImages, renderTunnel } from './tunnel.js';
 import { course, courseRows, maxSparks, panelDepth, runnerDepth, runSpeed, sectorLength, sectorNames, wallIndex } from './course.js';
 import { feedback, toggleSound, unlockSound } from './feedback.js';
 import './words.js';
+import { celebrate } from './celebration.js';
 
 const byId = id => document.getElementById(id);
 const stage = byId('stage');
@@ -50,6 +51,7 @@ let countdown = 0;
 let hoverX = 0;
 let hoverY = 0;
 let scale = 1;
+let galleryPerspective = 840;
 let galleryIndex = -1;
 let notice = 0;
 let gesture;
@@ -57,8 +59,10 @@ let requestedRunner = false;
 
 function resize() {
   const { width, height } = document.querySelector('main').getBoundingClientRect();
-  scale = Math.max(.33, Math.max(width / 1200, height / 700) * 1.07);
-  stage.style.perspective = `${Math.max(840, Math.min(1580, width * 1.2))}px`;
+  const fit = width < height ? Math.max(width / 620, height / 960) : Math.max(width / 1200, height / 700);
+  scale = Math.max(.33, fit * 1.07);
+  galleryPerspective = Math.max(840, Math.min(1580, width * 1.2));
+  stage.style.perspective = `${galleryPerspective}px`;
 }
 
 function open(id) {
@@ -246,6 +250,7 @@ function update(dt) {
   if (row >= courseRows) {
     feedback('win');
     showResult('win');
+    celebrate('Midnight Run complete');
     return;
   }
   const nextSector = Math.floor(row / sectorLength);
@@ -279,7 +284,7 @@ function update(dt) {
 function render() {
   if (view === 'gallery') {
     renderTunnel({
-      travel: galleryTravel, angle: 0, scale,
+      travel: galleryTravel, scale, perspective: galleryPerspective,
       swayX: reducedMotion.matches ? 0 : hoverX,
       swayY: reducedMotion.matches ? 0 : hoverY,
     });
